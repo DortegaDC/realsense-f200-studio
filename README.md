@@ -1,0 +1,104 @@
+# RealSense F200 Studio
+
+F200 Studio is a small Windows desktop application for viewing Intel RealSense
+F200 streams and recordings, plus a Python API for reading saved frames and
+sequences. The playback application and API do **not** require a camera, camera
+drivers, or the legacy RealSense SDK.
+
+The Git repository name I recommend is **`realsense-f200-studio`**; the
+application is named **F200 Studio**.
+
+## What it can do
+
+- View RGB, infrared, depth, and XYZ/Lab visualizations one at a time.
+- Record a camera session and replay it, including pausing and moving by frame.
+- Save the currently displayed frame as a shot containing RGB, IR, XYZ, and
+  the original uint16 depth data when available.
+- Read shots and recordings through the camera-independent `Frame` and
+  `Sequence` Python API.
+- Run the included synthetic examples without F200 hardware.
+
+## Run without a camera
+
+Requirements: Windows 10 or later, 64-bit Python 3.11 or 3.12, and Tkinter
+(included with the standard python.org Windows installer).
+
+For the easiest launch, double-click [`Run F200 Studio.bat`](<Run F200 Studio.bat>).
+On first use it creates a local virtual environment and installs the app; after
+that it opens the GUI without leaving a console window. An internet connection
+is normally needed on the first launch to download Python dependencies.
+
+To install and launch manually instead:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e .
+python -m f200_studio
+```
+
+In the application, select **Load** and choose a recording folder. Sample
+recordings are in [`examples/data/`](examples/data/). To run the desktop
+application from the installed command instead, use `f200-studio`.
+
+## Use the Python API
+
+```python
+from f200_studio import Frame, Sequence
+
+frame = Frame(r"examples\data\shots\synthetic-motion-shot")
+print(frame.has_rgb, frame.has_depth)
+rgb = frame.get_rgb()                 # OpenCV image (BGR)
+depth = frame.get_depth_data()        # NumPy uint16 depth values
+
+sequence = Sequence(r"examples\data\sequences\synthetic-motion")
+print(sequence.frame_count, sequence.width, sequence.height)
+ok, first_frame = sequence.read()     # Similar to cv2.VideoCapture.read()
+```
+
+The API works with saved folders and does not import the RealSense binding.
+See the two visual Python examples and notebooks:
+
+- [Show a single shot](examples/show_frame.py) and
+  [show_frame.ipynb](examples/show_frame.ipynb)
+- [Play a sequence](examples/play_sequence.py) and
+  [play_sequence.ipynb](examples/play_sequence.ipynb)
+- [API guide](docs/API_GUIDE.md)
+- [UML class diagram](docs/uml/f200_api_classes.png) and
+  [editable UML model](docs/uml/f200_api_classes.xmi)
+
+The bundled sample data is synthetic, clearly labeled as such, and contains
+no footage of a person or real camera capture.
+
+## Hardware and system requirements
+
+Camera-free playback requires only Python, the application dependencies, and
+Tkinter. Live viewing and recording additionally require an F200-supported
+Windows driver and the legacy Intel RealSense SDK/binding. That discontinued
+hardware stack is intentionally optional and is not included in this repository.
+See the [user guide](docs/USER_GUIDE.md) for the distinction and setup notes.
+
+## Develop and test
+
+```powershell
+python -m pip install -e ".[dev]"
+python -m pytest
+```
+
+See the [developer guide](docs/DEVELOPER_GUIDE.md) for the project layout,
+editable installation, examples, and optional camera setup.
+
+## Project layout
+
+```text
+src/f200_studio/       Application and importable API package
+examples/              Visual examples, notebooks, and synthetic data
+docs/                  User, API, and developer documentation
+tests/                 Offline API and sample-data tests
+pyproject.toml         Build configuration and dependencies
+```
+
+## License
+
+This project is distributed under the MIT License; see [LICENSE](LICENSE).

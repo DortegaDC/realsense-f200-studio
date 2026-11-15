@@ -1,0 +1,58 @@
+# F200 Studio user guide
+
+## Running the application without a camera
+
+Install Python 3.11 or 3.12 (64-bit) from python.org and make sure its
+installer includes **Tcl/Tk**. For the simplest launch, double-click
+`Run F200 Studio.bat` in the project folder. On first run it creates a local
+virtual environment and installs the app dependencies; subsequent runs open
+the app directly without a console window. The first run normally needs an
+internet connection to download dependencies.
+
+You can also install and launch manually:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+python -m f200_studio
+```
+
+The **Load** button opens a previously recorded sequence. Select a folder
+containing the recording metadata and frames. The sample sequences under
+`examples/data/sequences` can be used to try playback without hardware.
+
+## Camera support
+
+Live view and recording require all of the following:
+
+- An Intel RealSense F200 connected to a USB 3.0 port.
+- A Windows driver that supports the F200.
+- The legacy Intel RealSense SDK and a compatible `pyrealsense` binding.
+- The native SDK headers and libraries configured for that binding.
+
+The F200/SDK generation is discontinued. Its driver and binding are not
+installed by `pip install -e .`, and current RealSense SDK packages do not
+necessarily support the F200. The application remains useful for loading
+recordings if any of these camera components are absent.
+
+When the old binding is available, the app looks for the native SDK under
+`native/librealsense` in the project root, or uses the `PYRS_INCLUDES` and
+`PYRS_LIBS` environment variables when set. Refer to the
+[developer guide](DEVELOPER_GUIDE.md#optional-legacy-camera-stack) for optional
+build details.
+
+## Controls
+
+- **View**: start live camera viewing.
+- **Stop**: stop live viewing or playback.
+- **Load**: select and play a previously recorded sequence.
+- **REC**: while viewing live video, select a new folder name and record the
+  sequence there. Stop the recording with **Stop**.
+- **Shot**: save the currently displayed frame into a new shot folder. A shot
+  contains `rgb.png`, `ir.png`, `xyz.png`, and `depth.png` when those streams
+  are available. `depth.png` preserves the original uint16 depth values.
+- **Image type**: switch among IR, RGB, Depth, and XYZ while viewing or playing.
+- **Previous / Next**: step through a loaded sequence one frame at a time.
+
+Camera configuration controls apply to live viewing, not saved playback.

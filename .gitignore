@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+build/
+dist/
+*.egg-info/
+.env
+.env.*
+.vscode/
+
+# Local camera SDK builds and personal recordings are not source assets.
+native/
+grabaciones/
+recordings/

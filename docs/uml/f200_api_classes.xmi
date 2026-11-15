@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001"
+         xmlns:uml="http://www.omg.org/spec/UML/20161101"
+         xmi:version="2.5">
+  <uml:Model xmi:id="model_f200_api" name="F200 Data API">
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Boolean" name="bool"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Integer" name="int"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Float" name="float"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_String" name="str"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Path" name="Path"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Array" name="numpy.ndarray"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Size" name="tuple[int, int]"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_ReadResult" name="ReadResult"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_IteratorFrame" name="Iterator[Frame]"/>
+
+    <packagedElement xmi:type="uml:Class" xmi:id="class_Sequence" name="Sequence">
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_directory" name="directory" type="type_Path" visibility="private"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_frame_count" name="frame_count" type="type_Integer" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_width" name="width" type="type_Integer" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_height" name="height" type="type_Integer" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_size" name="size" type="type_Size" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_fps" name="fps" type="type_Float" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_position" name="position" type="type_Integer" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_is_open" name="is_open" type="type_Boolean" visibility="public"/>
+
+      <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_init" name="__init__" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_init_directory" name="directory" type="type_Path" direction="in"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_get_frame" name="get_frame" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_get_frame_index" name="index" type="type_Integer" direction="in"/>
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_get_frame_result" name="result" type="class_Frame" direction="return" lower="0" upper="1"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_read" name="read" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_read_result" name="result" type="type_ReadResult" direction="return"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_seek" name="seek" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_seek_index" name="index" type="type_Integer" direction="in"/>
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_seek_result" name="result" type="type_Boolean" direction="return"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_iter" name="__iter__" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_iter_result" name="result" type="type_IteratorFrame" direction="return"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_next" name="__next__" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_next_result" name="result" type="class_Frame" direction="return"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_close" name="close" visibility="public"/>
+    </packagedElement>
+
+    <packagedElement xmi:type="uml:Class" xmi:id="class_Frame" name="Frame">
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_index" name="index" type="type_Integer" visibility="public" lower="0" upper="1"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_width" name="width" type="type_Integer" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_height" name="height" type="type_Integer" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_size" name="size" type="type_Size" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_timestamp" name="timestamp_ms" type="type_Float" visibility="public" lower="0" upper="1"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_has_rgb" name="has_rgb" type="type_Boolean" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_has_ir" name="has_ir" type="type_Boolean" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_has_depth" name="has_depth" type="type_Boolean" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_has_depth_data" name="has_depth_data" type="type_Boolean" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_has_xyz" name="has_xyz" type="type_Boolean" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_depth_scale" name="depth_scale_m_per_unit" type="type_Float" visibility="public" lower="0" upper="1"/>
+
+      <ownedOperation xmi:type="uml:Operation" xmi:id="frame_init" name="__init__" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_init_directory" name="directory" type="type_Path" direction="in"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="frame_get_rgb" name="get_rgb" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_get_rgb_result" name="result" type="type_Array" direction="return" lower="0" upper="1"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="frame_get_ir" name="get_ir" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_get_ir_result" name="result" type="type_Array" direction="return" lower="0" upper="1"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="frame_get_depth" name="get_depth" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_get_depth_result" name="result" type="type_Array" direction="return" lower="0" upper="1"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="frame_get_depth_data" name="get_depth_data" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_get_depth_data_result" name="result" type="type_Array" direction="return" lower="0" upper="1"/>
+      </ownedOperation>
+      <ownedOperation xmi:type="uml:Operation" xmi:id="frame_get_xyz" name="get_xyz" visibility="public">
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_get_xyz_result" name="result" type="type_Array" direction="return" lower="0" upper="1"/>
+      </ownedOperation>
+    </packagedElement>
+
+    <packagedElement xmi:type="uml:Association" xmi:id="association_sequence_frames" name="sequenceFrames" memberEnd="sequence_frames_sequence sequence_frames_frame">
+      <ownedEnd xmi:type="uml:Property" xmi:id="sequence_frames_sequence" name="sequence" type="class_Sequence" association="association_sequence_frames" lower="1" upper="1"/>
+      <ownedEnd xmi:type="uml:Property" xmi:id="sequence_frames_frame" name="frames" type="class_Frame" association="association_sequence_frames" lower="0" upper="*"/>
+    </packagedElement>
+  </uml:Model>
+</xmi:XMI>

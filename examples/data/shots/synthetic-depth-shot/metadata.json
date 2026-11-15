@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "camera": "Synthetic demo data - not captured by a camera",
+  "width": 320,
+  "height": 240,
+  "frame_index": 5,
+  "timestamp_ms": 416.667,
+  "depth_scale_m_per_unit": 0.001,
+  "depth_intrinsics": {
+    "width": 320,
+    "height": 240,
+    "ppx": 159.5,
+    "ppy": 119.5,
+    "fx": 280.0,
+    "fy": 280.0,
+    "model": 0,
+    "coeffs": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "files": {
+    "rgb": "rgb.png",
+    "ir": "ir.png",
+    "xyz": "xyz.png",
+    "depth": "depth.png"
+  }
+}

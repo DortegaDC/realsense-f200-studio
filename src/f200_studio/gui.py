@@ -280,8 +280,11 @@ class F200App:
         )
         if not (include_dir / "rs.h").is_file():
             raise OSError(
-                "The F200 SDK headers are not installed. Camera use is unavailable, "
-                "but existing recordings can still be loaded."
+                "Missing librealsense header: {}. Set PYRS_INCLUDES to the "
+                "directory containing rs.h. The camera driver/runtime alone "
+                "does not provide this development header.".format(
+                    include_dir / "rs.h"
+                )
             )
 
         configure_legacy_realsense()

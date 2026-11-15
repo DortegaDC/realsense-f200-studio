@@ -56,3 +56,13 @@ build details.
 - **Previous / Next**: step through a loaded sequence one frame at a time.
 
 Camera configuration controls apply to live viewing, not saved playback.
+
+## Troubleshooting live camera support
+
+If **View** reports that `rs.h` is missing, the application has not yet reached
+the camera/device check. The F200 may work in other programs while this
+application lacks the legacy librealsense development header or is looking in
+the wrong folder. Set `PYRS_INCLUDES` to the directory that directly contains
+`rs.h`, and `PYRS_LIBS` to the directory containing the matching native
+libraries, then launch the app from that environment. A driver/runtime alone
+is not sufficient for this legacy Python binding.

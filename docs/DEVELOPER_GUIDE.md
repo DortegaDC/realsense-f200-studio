@@ -90,9 +90,16 @@ python -m pip install -e ".[camera-build]"
 Configure the paths required by your locally obtained SDK/binding. For example:
 
 ```powershell
-$env:PYRS_INCLUDES = "C:\path\to\librealsense\include"
-$env:PYRS_LIBS = "C:\path\to\librealsense\bin"
+$env:PYRS_INCLUDES = "C:\path\to\librealsense\include\librealsense"
+$env:PYRS_LIBS = "C:\path\to\librealsense\build\Release"
 ```
 
-The app also checks for a local `native/librealsense` directory. Do not commit
-SDK binaries, camera drivers, or personal recordings to the repository.
+`PYRS_INCLUDES` must be the exact directory containing `rs.h`, not merely its
+parent `include` directory. `PYRS_LIBS` must point to the compatible native
+library directory. The app checks for `rs.h` under the repository's
+`native/librealsense/include/librealsense` by default. Camera drivers and the
+runtime used by other applications do not necessarily install these legacy
+development headers or the matching Python binding.
+
+Do not commit SDK binaries, camera drivers, or personal recordings to the
+repository.

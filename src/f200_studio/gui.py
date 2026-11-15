@@ -68,7 +68,12 @@ class F200App:
         self.current_frames = None
         self.current_image = None
         self.photo = None
+        self.zoom_factor = 1.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.pan_anchor = None
         self.image_type = tk.StringVar(value="RGB")
+        self.zoom_status = tk.StringVar(value="Fit - 100%")
         self.status = tk.StringVar(
             value="Ready. A camera is only needed for View and REC."
         )
@@ -160,87 +165,173 @@ class F200App:
             style="Subtitle.TLabel",
         ).pack(anchor=tk.W, pady=(2, 0))
 
-        toolbar = ttk.Frame(header, style="Panel.TFrame")
-        toolbar.pack(side=tk.RIGHT, anchor=tk.CENTER)
+        content = ttk.Frame(self.root, style="TFrame")
+        content.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+
+        self.sidebar_container = ttk.Frame(
+            content, style="Panel.TFrame", width=300
+        )
+        self.sidebar_container.pack(side=tk.LEFT, fill=tk.Y)
+        self.sidebar_container.pack_propagate(False)
+        self.sidebar_canvas = tk.Canvas(
+            self.sidebar_container,
+            background=PANEL,
+            highlightthickness=0,
+            borderwidth=0,
+            width=284,
+        )
+        self.sidebar_scrollbar = ttk.Scrollbar(
+            self.sidebar_container,
+            orient=tk.VERTICAL,
+            command=self.sidebar_canvas.yview,
+        )
+        self.sidebar_canvas.configure(yscrollcommand=self.sidebar_scrollbar.set)
+        self.sidebar_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.sidebar_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        sidebar = ttk.Frame(self.sidebar_canvas, style="Panel.TFrame", padding=12)
+        self.sidebar = sidebar
+        self.sidebar_window = self.sidebar_canvas.create_window(
+            (0, 0), window=sidebar, anchor=tk.NW
+        )
+        sidebar.bind("<Configure>", self._update_sidebar_scrollregion)
+        self.sidebar_canvas.bind("<Configure>", self._resize_sidebar_content)
+        self.root.bind_all("<MouseWheel>", self._on_sidebar_mouse_wheel, add="+")
+
+        image_panel = ttk.Frame(content, style="Panel.TFrame")
+        image_panel.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=(10, 0))
+        self.image_canvas = tk.Canvas(
+            image_panel,
+            background="#080a0e",
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        self.image_canvas.pack(fill=tk.BOTH, expand=True)
+        self._canvas_image = self.image_canvas.create_image(0, 0, anchor=tk.CENTER)
+        self._canvas_message = self.image_canvas.create_text(
+            0,
+            0,
+            text="Camera is off - select View or REC, or Load a recording.",
+            fill=MUTED_TEXT,
+            font=("Segoe UI", 11),
+            justify=tk.CENTER,
+            width=500,
+        )
+        self.image_canvas.bind("<Configure>", self._render_current_image)
+        self.image_canvas.bind("<MouseWheel>", self._on_mouse_wheel)
+        self.image_canvas.bind("<ButtonPress-3>", self._start_pan)
+        self.image_canvas.bind("<B3-Motion>", self._drag_pan)
+        self.image_canvas.bind("<ButtonRelease-3>", self._end_pan)
+
+        toolbar = ttk.Frame(sidebar, style="Panel.TFrame")
+        toolbar.pack(fill=tk.X)
         self.view_button = ttk.Button(
             toolbar, text="View", style="Accent.TButton", command=self.start_view
         )
-        self.view_button.pack(side=tk.LEFT, padx=3)
+        self.view_button.grid(row=0, column=0, padx=3, pady=3, sticky=tk.EW)
         self.stop_button = ttk.Button(toolbar, text="Stop", command=self.stop)
-        self.stop_button.pack(side=tk.LEFT, padx=3)
+        self.stop_button.grid(row=0, column=1, padx=3, pady=3, sticky=tk.EW)
         self.load_button = ttk.Button(toolbar, text="Load", command=self.load_recording)
-        self.load_button.pack(side=tk.LEFT, padx=3)
+        self.load_button.grid(row=1, column=0, padx=3, pady=3, sticky=tk.EW)
         self.record_button = ttk.Button(
             toolbar, text="REC", style="Accent.TButton", command=self.toggle_recording
         )
-        self.record_button.pack(side=tk.LEFT, padx=3)
+        self.record_button.grid(row=1, column=1, padx=3, pady=3, sticky=tk.EW)
         self.shot_button = ttk.Button(toolbar, text="Shot", command=self.save_shot)
-        self.shot_button.pack(side=tk.LEFT, padx=3)
+        self.shot_button.grid(
+            row=2, column=0, columnspan=2, padx=3, pady=3, sticky=tk.EW
+        )
+        toolbar.columnconfigure(0, weight=1)
+        toolbar.columnconfigure(1, weight=1)
 
-        image_controls = ttk.Frame(self.root, style="Panel.TFrame", padding=(16, 9))
-        image_controls.pack(fill=tk.X, pady=(1, 0))
-        ttk.Label(
-            image_controls, text="Image stream", style="Muted.TLabel"
-        ).pack(side=tk.LEFT, padx=(0, 9))
+        image_controls = ttk.LabelFrame(
+            sidebar, text="Image stream", padding=(9, 7)
+        )
+        image_controls.pack(fill=tk.X, pady=(10, 0))
         self.type_box = ttk.Combobox(
             image_controls,
             textvariable=self.image_type,
             values=("RGB", "IR", "Depth", "XYZ"),
             state="readonly",
-            width=12,
+            width=16,
         )
-        self.type_box.pack(side=tk.LEFT)
+        self.type_box.grid(row=0, column=0, sticky=tk.EW)
         self.type_box.bind("<<ComboboxSelected>>", self._on_image_type_changed)
-
-        self.image_label = ttk.Label(
-            self.root,
-            anchor=tk.CENTER,
-            text="Camera is off - select View or REC, or Load a recording.",
-            background="#080a0e",
-            foreground=MUTED_TEXT,
+        self.fit_button = ttk.Button(
+            image_controls, text="Fit", command=self._reset_image_view
         )
-        self.image_label.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
-        self.image_label.bind("<Configure>", self._render_current_image)
+        self.fit_button.grid(row=0, column=1, padx=(6, 0), sticky=tk.EW)
+        image_controls.columnconfigure(0, weight=1)
+        ttk.Label(
+            image_controls,
+            text="Wheel to zoom; right-drag to pan.",
+            style="Muted.TLabel",
+        ).grid(row=1, column=0, columnspan=2, sticky=tk.W, pady=(5, 0))
+        ttk.Label(
+            image_controls, textvariable=self.zoom_status, style="Muted.TLabel"
+        ).grid(row=2, column=0, columnspan=2, sticky=tk.W, pady=(3, 0))
 
-        player_bar = ttk.Frame(self.root, style="Panel.TFrame", padding=(16, 9))
-        player_bar.pack(fill=tk.X)
+        player_bar = ttk.LabelFrame(sidebar, text="Playback", padding=(8, 7))
+        player_bar.pack(fill=tk.X, pady=(10, 0))
         self.previous_button = ttk.Button(
-            player_bar, text="Previous frame", command=lambda: self._step_playback(-1)
+            player_bar, text="Prev", command=lambda: self._step_playback(-1)
         )
-        self.previous_button.pack(side=tk.LEFT, padx=(0, 6))
+        self.previous_button.grid(row=0, column=0, padx=(0, 3), sticky=tk.EW)
         self.play_button = ttk.Button(
             player_bar, text="Play", command=self._toggle_playback
         )
-        self.play_button.pack(side=tk.LEFT, padx=3)
+        self.play_button.grid(row=0, column=1, padx=3, sticky=tk.EW)
         self.next_button = ttk.Button(
-            player_bar, text="Next frame", command=lambda: self._step_playback(1)
+            player_bar, text="Next", command=lambda: self._step_playback(1)
         )
-        self.next_button.pack(side=tk.LEFT, padx=(6, 3))
+        self.next_button.grid(row=0, column=2, padx=(3, 0), sticky=tk.EW)
         ttk.Label(
             player_bar, textvariable=self.frame_status, style="Muted.TLabel"
-        ).pack(side=tk.RIGHT, padx=5)
+        ).grid(row=1, column=0, columnspan=3, sticky=tk.EW, pady=(5, 0))
+        for column in range(3):
+            player_bar.columnconfigure(column, weight=1)
 
         settings = ttk.LabelFrame(
-            self.root,
-            text="Camera settings - available in live view",
-            padding=(12, 8),
+            sidebar, text="Camera settings (live view)", padding=(8, 7)
         )
-        settings.pack(fill=tk.X, padx=12, pady=(8, 8))
+        settings.pack(fill=tk.X, pady=(10, 0))
         self.settings_frame = settings
         ttk.Label(
             settings,
-            text="Ranges are read from the camera. Requested startup values: "
-            "Accuracy 2, FilterOption 5, LaserPower 16, MotionRangeTradeOff 0, "
-            "DepthConfidenceThreshold 6.",
-            wraplength=1100,
+            text="Ranges and controls are available when the camera is live.",
+            wraplength=244,
             style="Muted.TLabel",
-        ).pack(anchor=tk.W, padx=4, pady=(0, 5))
+        ).pack(anchor=tk.W, padx=3, pady=(0, 5))
         self.settings_rows = ttk.Frame(settings, style="Panel.TFrame")
         self.settings_rows.pack(fill=tk.X)
 
         ttk.Label(
             self.root, textvariable=self.status, style="Status.TLabel", anchor=tk.W
         ).pack(fill=tk.X)
+
+    def _update_sidebar_scrollregion(self, event=None):
+        self.sidebar_canvas.configure(
+            scrollregion=self.sidebar_canvas.bbox("all")
+        )
+
+    def _resize_sidebar_content(self, event):
+        self.sidebar_canvas.itemconfigure(
+            self.sidebar_window, width=event.width
+        )
+
+    def _on_sidebar_mouse_wheel(self, event):
+        left = self.sidebar_container.winfo_rootx()
+        top = self.sidebar_container.winfo_rooty()
+        right = left + self.sidebar_container.winfo_width()
+        bottom = top + self.sidebar_container.winfo_height()
+        if not (left <= event.x_root < right and top <= event.y_root < bottom):
+            return
+
+        steps = int(-event.delta / 120)
+        if steps == 0:
+            steps = -1 if event.delta > 0 else 1
+        self.sidebar_canvas.yview_scroll(steps, "units")
+        return "break"
 
     def _update_controls(self):
         live = self.mode == "live"
@@ -256,6 +347,7 @@ class F200App:
             style="Danger.TButton" if self.recording is not None else "Accent.TButton",
         )
         self.shot_button.configure(state=tk.NORMAL if has_image else tk.DISABLED)
+        self.fit_button.configure(state=tk.NORMAL if has_image else tk.DISABLED)
         player_state = tk.NORMAL if playback else tk.DISABLED
         self.previous_button.configure(state=player_state)
         self.play_button.configure(state=player_state)
@@ -382,16 +474,14 @@ class F200App:
         self.pending_option_updates.clear()
         self._building_settings = True
 
-        for column, (label, _, _) in enumerate(SETTING_SPECS):
+        for label, _, _ in SETTING_SPECS:
             setting = self.option_values.get(label)
             if setting is None:
                 continue
             option_range = setting["range"]
             ttk.Label(
                 self.settings_rows, text=label, style="Panel.TLabel"
-            ).grid(
-                row=0, column=column, padx=6, sticky=tk.W
-            )
+            ).pack(anchor=tk.W, padx=3, pady=(4, 0))
             resolution = option_range.step if option_range.step > 0 else 1
             control = tk.Scale(
                 self.settings_rows,
@@ -399,7 +489,6 @@ class F200App:
                 to=option_range.max,
                 resolution=resolution,
                 orient=tk.HORIZONTAL,
-                length=175,
                 showvalue=True,
                 background=PANEL,
                 foreground=TEXT,
@@ -413,8 +502,7 @@ class F200App:
                 command=lambda value, name=label: self._on_setting_change(name, value),
             )
             control.set(setting["value"])
-            control.grid(row=1, column=column, padx=4, sticky=tk.EW)
-            self.settings_rows.columnconfigure(column, weight=1)
+            control.pack(fill=tk.X, padx=2)
             self.option_controls[label] = control
         self._building_settings = False
         self._update_controls()
@@ -601,10 +689,13 @@ class F200App:
         self.mode = "idle"
         self.frame_status.set("")
         self.status.set("Camera is off.")
-        self.image_label.configure(
-            image="", text="Camera is off - select View or REC, or Load a recording."
+        self.image_canvas.itemconfigure(self._canvas_image, image="")
+        self.image_canvas.itemconfigure(
+            self._canvas_message,
+            text="Camera is off - select View or REC, or Load a recording.",
         )
         self.photo = None
+        self._reset_image_view()
         self._update_controls()
         if camera_error is not None:
             messagebox.showerror("Could not stop the F200", str(camera_error), parent=self.root)
@@ -700,11 +791,7 @@ class F200App:
             return path
 
         try:
-            for key, file_key in (
-                ("RGB", "rgb"),
-                ("IR", "infrared"),
-                ("Depth", "depth_preview"),
-            ):
+            for key, file_key in (("RGB", "rgb"), ("IR", "infrared")):
                 path = local_path(files[file_key])
                 capture = cv2.VideoCapture(str(path))
                 if not capture.isOpened():
@@ -712,6 +799,8 @@ class F200App:
                     raise OSError("Could not open video {}.".format(path))
                 player[key] = capture
 
+            if not local_path(files["depth_preview"]).is_file():
+                raise OSError("The recording is missing its depth preview.")
             depth_dir = local_path(files["depth_raw"])
             if not depth_dir.is_dir():
                 raise OSError("The raw depth folder is missing.")
@@ -740,7 +829,6 @@ class F200App:
         try:
             rgb = self._read_video_frame("RGB", self.playback_index)
             infrared_bgr = self._read_video_frame("IR", self.playback_index)
-            depth_preview = self._read_video_frame("Depth", self.playback_index)
             depth_path = (
                 self.recording_dir
                 / self.recording_files["depth_raw"]
@@ -751,6 +839,7 @@ class F200App:
                 raise OSError("Could not read raw depth: {}".format(depth_path))
             if depth.dtype != "uint16" or depth.ndim != 2:
                 raise ValueError("Raw depth must be a single-channel uint16 image.")
+            depth_preview = colorize_depth(depth, self.depth_scale)
 
             first_image = self.current_frames is None
             self.current_frames = {
@@ -833,15 +922,22 @@ class F200App:
         self._render_current_image()
 
     def _render_current_image(self, event=None):
-        if event is not None and event.widget is not self.image_label:
+        if event is not None and event.widget is not self.image_canvas:
             return
+        canvas_width = max(1, self.image_canvas.winfo_width())
+        canvas_height = max(1, self.image_canvas.winfo_height())
         if self.current_image is None:
+            self.image_canvas.coords(
+                self._canvas_message, canvas_width / 2, canvas_height / 2
+            )
             return
+
         height, width = self.current_image.shape[:2]
-        available_width = max(1, self.image_label.winfo_width() - 12)
-        available_height = max(1, self.image_label.winfo_height() - 12)
-        scale = min(available_width / width, available_height / height)
-        display_size = (max(1, int(width * scale)), max(1, int(height * scale)))
+        fit_scale = min(canvas_width / width, canvas_height / height)
+        scale = fit_scale * self.zoom_factor
+        display_width = max(1, round(width * scale))
+        display_height = max(1, round(height * scale))
+        display_size = (display_width, display_height)
 
         if self.current_image.ndim == 2:
             pil_image = Image.fromarray(self.current_image)
@@ -849,9 +945,85 @@ class F200App:
             rgb = cv2.cvtColor(self.current_image, cv2.COLOR_BGR2RGB)
             pil_image = Image.fromarray(rgb)
         if display_size != (width, height):
-            pil_image = pil_image.resize(display_size, Image.Resampling.BILINEAR)
+            pil_image = pil_image.resize(display_size, Image.Resampling.LANCZOS)
         self.photo = ImageTk.PhotoImage(pil_image)
-        self.image_label.configure(image=self.photo, text="")
+        max_pan_x = max(0, (display_width - canvas_width) / 2)
+        max_pan_y = max(0, (display_height - canvas_height) / 2)
+        self.pan_x = max(-max_pan_x, min(max_pan_x, self.pan_x))
+        self.pan_y = max(-max_pan_y, min(max_pan_y, self.pan_y))
+        self.image_canvas.itemconfigure(self._canvas_message, text="")
+        self.image_canvas.itemconfigure(self._canvas_image, image=self.photo)
+        self.image_canvas.coords(
+            self._canvas_image,
+            canvas_width / 2 + self.pan_x,
+            canvas_height / 2 + self.pan_y,
+        )
+
+    def _on_mouse_wheel(self, event):
+        if self.current_image is None or not event.delta:
+            return "break"
+
+        canvas_width = max(1, self.image_canvas.winfo_width())
+        canvas_height = max(1, self.image_canvas.winfo_height())
+        image_height, image_width = self.current_image.shape[:2]
+        fit_scale = min(canvas_width / image_width, canvas_height / image_height)
+        new_zoom = max(
+            1.0,
+            min(5.0, self.zoom_factor * (1.2 ** (event.delta / 120.0))),
+        )
+        if math.isclose(new_zoom, self.zoom_factor):
+            return "break"
+
+        if new_zoom == 1.0:
+            self.pan_x = 0.0
+            self.pan_y = 0.0
+        else:
+            old_scale = fit_scale * self.zoom_factor
+            image_x = (event.x - canvas_width / 2 - self.pan_x) / old_scale
+            image_y = (event.y - canvas_height / 2 - self.pan_y) / old_scale
+            new_scale = fit_scale * new_zoom
+            self.pan_x = event.x - canvas_width / 2 - image_x * new_scale
+            self.pan_y = event.y - canvas_height / 2 - image_y * new_scale
+
+        self.zoom_factor = new_zoom
+        self._update_zoom_status()
+        self._render_current_image()
+        return "break"
+
+    def _start_pan(self, event):
+        if self.current_image is None or self.zoom_factor <= 1.0:
+            return
+        self.pan_anchor = (event.x, event.y, self.pan_x, self.pan_y)
+        self.image_canvas.configure(cursor="fleur")
+        return "break"
+
+    def _drag_pan(self, event):
+        if self.pan_anchor is None:
+            return
+        start_x, start_y, pan_x, pan_y = self.pan_anchor
+        self.pan_x = pan_x + event.x - start_x
+        self.pan_y = pan_y + event.y - start_y
+        self._render_current_image()
+        return "break"
+
+    def _end_pan(self, event):
+        self.pan_anchor = None
+        self.image_canvas.configure(cursor="")
+        return "break"
+
+    def _reset_image_view(self):
+        self.zoom_factor = 1.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.pan_anchor = None
+        self._update_zoom_status()
+        self._render_current_image()
+
+    def _update_zoom_status(self):
+        if math.isclose(self.zoom_factor, 1.0):
+            self.zoom_status.set("Fit - 100%")
+        else:
+            self.zoom_status.set("Zoom - {}%".format(round(self.zoom_factor * 100)))
 
     def save_shot(self):
         if self.current_frames is None or self.current_image is None:

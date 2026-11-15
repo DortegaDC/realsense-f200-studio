@@ -44,6 +44,11 @@ build details.
 
 ## Controls
 
+- The main image fills the available viewing area; the controls are grouped in
+  the left-hand panel.
+- If the controls do not all fit vertically, scroll the left panel. The mouse
+  wheel scrolls the panel when over its controls and zooms the image when over
+  the image.
 - **View**: start live camera viewing.
 - **Stop**: stop live viewing or playback.
 - **Load**: select and play a previously recorded sequence.
@@ -53,7 +58,12 @@ build details.
   contains `rgb.png`, `ir.png`, `xyz.png`, and `depth.png` when those streams
   are available. `depth.png` preserves the original uint16 depth values.
 - **Image type**: switch among IR, RGB, Depth, and XYZ while viewing or playing.
+- **Depth**: the display automatically stretches the colors across the valid
+  distances in each frame. Colors can therefore vary between frames; invalid
+  pixels remain black. This changes only the preview, not the raw depth data.
 - **Previous / Next**: step through a loaded sequence one frame at a time.
+- **Mouse wheel** over the image: zoom in or out, centered around the pointer.
+  Right-click and drag to pan while zoomed. **Fit** restores the whole image.
 
 Camera configuration controls apply to live viewing, not saved playback.
 

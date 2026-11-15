@@ -8,16 +8,31 @@ from pathlib import Path
 _DLL_DIRECTORY_HANDLES = []
 
 
-def colorize_depth(depth, depth_scale, max_distance_mm=4000):
-    """Convert raw depth values to a colorized preview."""
+def colorize_depth(depth, depth_scale, max_distance_mm=None):
+    """Colorize depth using its valid range, leaving raw values unchanged."""
     import cv2
     import numpy as np
 
     depth_mm = depth.astype(np.float32) * depth_scale * 1000.0
-    depth_8bit = np.clip(depth_mm * (255.0 / max_distance_mm), 0, 255)
-    depth_8bit = depth_8bit.astype(np.uint8)
+    valid = depth > 0
+    if not np.any(valid):
+        return np.zeros(depth.shape + (3,), dtype=np.uint8)
+
+    if max_distance_mm is None:
+        min_depth_mm, max_depth_mm = np.percentile(depth_mm[valid], (2, 98))
+    else:
+        min_depth_mm, max_depth_mm = 0.0, float(max_distance_mm)
+
+    if max_depth_mm <= min_depth_mm:
+        depth_8bit = np.full(depth.shape, 127, dtype=np.uint8)
+    else:
+        depth_8bit = np.clip(
+            (depth_mm - min_depth_mm) * (255.0 / (max_depth_mm - min_depth_mm)),
+            0,
+            255,
+        ).astype(np.uint8)
     colored = cv2.applyColorMap(depth_8bit, cv2.COLORMAP_JET)
-    colored[depth == 0] = 0
+    colored[~valid] = 0
     return colored
 
 

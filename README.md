@@ -38,9 +38,10 @@ python -m pip install -e .
 python -m f200_studio
 ```
 
-In the application, select **Load** and choose a recording folder. Sample
-recordings are in [`examples/data/`](examples/data/). To run the desktop
-application from the installed command instead, use `f200-studio`.
+In the application, select **Load Video** and choose a recording folder, or
+select **Load Shot** and choose a saved shot folder. Sample data is in
+[`examples/data/`](examples/data/). To run the desktop application from the
+installed command instead, use `f200-studio`.
 
 ## Use the Python API
 

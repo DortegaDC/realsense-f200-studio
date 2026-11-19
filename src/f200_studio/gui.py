@@ -15,9 +15,10 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 import cv2
 from PIL import Image, ImageTk
 
+from .api import Frame
 from .camera import colorize_depth, configure_legacy_realsense
-from .xyz import serialize_intrinsics, validate_intrinsics, xyz_lab_image
 from .recording import RecordingWriter
+from .xyz import serialize_intrinsics, validate_intrinsics, xyz_lab_image
 
 
 SETTING_SPECS = (
@@ -211,7 +212,7 @@ class F200App:
         self._canvas_message = self.image_canvas.create_text(
             0,
             0,
-            text="Camera is off - select View or REC, or Load a recording.",
+            text="Camera is off - select View or REC, or Load Video/Shot.",
             fill=MUTED_TEXT,
             font=("Segoe UI", 11),
             justify=tk.CENTER,
@@ -231,16 +232,20 @@ class F200App:
         self.view_button.grid(row=0, column=0, padx=3, pady=3, sticky=tk.EW)
         self.stop_button = ttk.Button(toolbar, text="Stop", command=self.stop)
         self.stop_button.grid(row=0, column=1, padx=3, pady=3, sticky=tk.EW)
-        self.load_button = ttk.Button(toolbar, text="Load", command=self.load_recording)
+        self.load_button = ttk.Button(
+            toolbar, text="Load Video", command=self.load_recording
+        )
         self.load_button.grid(row=1, column=0, padx=3, pady=3, sticky=tk.EW)
         self.record_button = ttk.Button(
             toolbar, text="REC", style="Accent.TButton", command=self.toggle_recording
         )
         self.record_button.grid(row=1, column=1, padx=3, pady=3, sticky=tk.EW)
-        self.shot_button = ttk.Button(toolbar, text="Shot", command=self.save_shot)
-        self.shot_button.grid(
-            row=2, column=0, columnspan=2, padx=3, pady=3, sticky=tk.EW
+        self.load_shot_button = ttk.Button(
+            toolbar, text="Load Shot", command=self.load_shot
         )
+        self.load_shot_button.grid(row=2, column=0, padx=3, pady=3, sticky=tk.EW)
+        self.shot_button = ttk.Button(toolbar, text="Shot", command=self.save_shot)
+        self.shot_button.grid(row=2, column=1, padx=3, pady=3, sticky=tk.EW)
         toolbar.columnconfigure(0, weight=1)
         toolbar.columnconfigure(1, weight=1)
 
@@ -341,6 +346,7 @@ class F200App:
         self.view_button.configure(state=tk.DISABLED if live else tk.NORMAL)
         self.stop_button.configure(state=tk.NORMAL if self.mode != "idle" else tk.DISABLED)
         self.load_button.configure(state=tk.NORMAL)
+        self.load_shot_button.configure(state=tk.NORMAL)
         self.record_button.configure(
             state=tk.NORMAL if self.mode in ("idle", "live") else tk.DISABLED,
             text="Stop REC" if self.recording is not None else "REC",
@@ -541,7 +547,7 @@ class F200App:
         except (ImportError, OSError) as exc:
             messagebox.showerror(
                 "Camera support unavailable",
-                "{}\n\nYou can still use Load to play existing recordings.".format(
+                "{}\n\nYou can still use Load Video or Load Shot without a camera.".format(
                     exc
                 ),
                 parent=self.root,
@@ -692,7 +698,7 @@ class F200App:
         self.image_canvas.itemconfigure(self._canvas_image, image="")
         self.image_canvas.itemconfigure(
             self._canvas_message,
-            text="Camera is off - select View or REC, or Load a recording.",
+            text="Camera is off - select View or REC, or Load Video/Shot.",
         )
         self.photo = None
         self._reset_image_view()
@@ -714,7 +720,7 @@ class F200App:
     def load_recording(self):
         recording_dir = filedialog.askdirectory(
             parent=self.root,
-            title="Select a recording folder",
+            title="Select a video recording folder",
             mustexist=True,
         )
         if not recording_dir:
@@ -742,6 +748,42 @@ class F200App:
         self._update_controls()
         self._playback_frame()
 
+    def load_shot(self):
+        shot_dir = filedialog.askdirectory(
+            parent=self.root,
+            title="Select a Shot folder",
+            mustexist=True,
+        )
+        if not shot_dir:
+            return
+
+        try:
+            shot = Frame(shot_dir)
+            frames = {
+                "RGB": shot.get_rgb(),
+                "IR": shot.get_ir(),
+                "DepthRaw": shot.get_depth_data(),
+                "Depth": shot.get_depth(),
+                "XYZ": shot.get_xyz(),
+            }
+            frames = {key: image for key, image in frames.items() if image is not None}
+            if not frames:
+                raise ValueError("This Shot folder does not contain any images.")
+        except (OSError, ValueError, cv2.error) as exc:
+            messagebox.showerror("Could not load Shot", str(exc), parent=self.root)
+            return
+
+        self._stop_all(complete=True)
+        self.current_frames = frames
+        self.depth_scale = shot.depth_scale_m_per_unit
+        self.depth_intrinsics = shot.depth_intrinsics
+        self.mode = "shot"
+        self.frame_status.set("Shot: {}".format(Path(shot_dir).name))
+        self.status.set("Loaded Shot from {}.".format(shot_dir))
+        self._reset_image_view()
+        self._show_selected_image()
+        self._update_controls()
+
     @staticmethod
     def _open_recording(recording_dir):
         metadata_path = recording_dir / "recording.json"
@@ -754,7 +796,7 @@ class F200App:
         if not isinstance(intrinsics, dict):
             raise ValueError(
                 "The recording does not include XYZ calibration. "
-                "Load a recording created by this application."
+                "Load a video recording created by this application."
             )
         frames = metadata.get("frames")
         fps = metadata.get("fps")
@@ -913,12 +955,25 @@ class F200App:
             return
         key = self.image_type.get()
         if key == "XYZ" and key not in self.current_frames:
-            self.current_frames[key] = xyz_lab_image(
-                self.current_frames["DepthRaw"],
-                self.depth_scale,
-                self.depth_intrinsics,
+            depth = self.current_frames.get("DepthRaw")
+            if depth is not None and self.depth_scale and self.depth_intrinsics:
+                self.current_frames[key] = xyz_lab_image(
+                    depth, self.depth_scale, self.depth_intrinsics
+                )
+        self.current_image = self.current_frames.get(key)
+        if self.current_image is None:
+            canvas_width = max(1, self.image_canvas.winfo_width())
+            canvas_height = max(1, self.image_canvas.winfo_height())
+            self.image_canvas.itemconfigure(self._canvas_image, image="")
+            self.image_canvas.itemconfigure(
+                self._canvas_message,
+                text="{} is not available in this Shot.".format(key),
             )
-        self.current_image = self.current_frames[key]
+            self.image_canvas.coords(
+                self._canvas_message, canvas_width / 2, canvas_height / 2
+            )
+            self.photo = None
+            return
         self._render_current_image()
 
     def _render_current_image(self, event=None):

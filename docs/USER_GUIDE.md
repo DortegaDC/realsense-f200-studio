@@ -18,9 +18,10 @@ python -m pip install -e .
 python -m f200_studio
 ```
 
-The **Load** button opens a previously recorded sequence. Select a folder
-containing the recording metadata and frames. The sample sequences under
-`examples/data/sequences` can be used to try playback without hardware.
+**Load Video** opens a previously recorded sequence. Select a folder containing
+the recording metadata and frames. **Load Shot** opens a saved still shot
+folder. The sample recordings and shots under `examples/data` can be used
+without hardware.
 
 ## Camera support
 
@@ -51,7 +52,9 @@ build details.
   the image.
 - **View**: start live camera viewing.
 - **Stop**: stop live viewing or playback.
-- **Load**: select and play a previously recorded sequence.
+- **Load Video**: select and play a previously recorded sequence.
+- **Load Shot**: select and display a previously saved shot folder. Switch
+  image type to view its available RGB, IR, Depth, or XYZ image.
 - **REC**: while viewing live video, select a new folder name and record the
   sequence there. Stop the recording with **Stop**.
 - **Shot**: save the currently displayed frame into a new shot folder. A shot

@@ -19,7 +19,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import __version__
+
 FORMAT_VERSION = 2
+SOFTWARE = "F200 Studio {}".format(__version__)
 VIDEO_EXTENSION = ".f200video"
 SHOT_EXTENSION = ".f200shot"
 JPEG_QUALITY = 90
@@ -141,6 +144,7 @@ def save_shot(destination, images, metadata):
     metadata = {
         **metadata,
         "format_version": FORMAT_VERSION,
+        "software": SOFTWARE,
         "kind": "shot",
         "files": files,
     }
@@ -198,6 +202,7 @@ def pack_recording(work_dir, destination):
 
     lines = (work_dir / "timestamps.csv").read_text(encoding="utf-8").splitlines()
     metadata["frames"] = frames
+    metadata["software"] = SOFTWARE
 
     def entries():
         yield "recording.json", json_bytes(metadata)

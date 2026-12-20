@@ -21,3 +21,6 @@ drivers/
 
 # Prebuilt camera binding shipped with the app.
 !src/f200_studio/_camera/pyrealsense/*.pyd
+
+# Personal preferences and recent files.
+/settings.json

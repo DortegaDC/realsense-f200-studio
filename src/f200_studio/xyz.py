@@ -1,5 +1,7 @@
 """Utilities to deproject F200 depth and visualize XYZ in CIE Lab."""
 
+from functools import lru_cache
+
 import numpy as np
 
 
@@ -54,47 +56,9 @@ def validate_intrinsics(intrinsics):
     }
 
 
-def xyz_lab_image(depth, depth_scale_m_per_unit, intrinsics):
-    """Return XYZ as CIE Lab colors using fixed ranges for the F200.
-
-    X is encoded as Lab a (green-red), Y as b (blue-yellow), and Z as L
-    (lightness). XYZ ranges use the calibrated field of view and the F200's
-    nominal 0.2-1.0 m distance range.
-
-    `intrinsics` is a dictionary from `serialize_intrinsics` or an equivalent
-    structure with width, height, ppx, ppy, fx, fy, model, and coeffs.
-    """
-    import cv2
-
-    depth = np.asarray(depth)
-    if depth.ndim != 2 or depth.dtype != np.uint16:
-        raise ValueError("Depth must be a single-channel uint16 image.")
-    try:
-        depth_scale_m_per_unit = float(depth_scale_m_per_unit)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError("Depth scale must be a positive number.") from exc
-    if not np.isfinite(depth_scale_m_per_unit) or depth_scale_m_per_unit <= 0:
-        raise ValueError("Depth scale must be a positive number.")
-
-    intrinsics = validate_intrinsics(intrinsics)
-    width = intrinsics["width"]
-    height = intrinsics["height"]
-    if depth.shape != (height, width):
-        raise ValueError("Depth resolution does not match the camera calibration.")
-
-    fx = float(intrinsics["fx"])
-    fy = float(intrinsics["fy"])
-    ppx = float(intrinsics["ppx"])
-    ppy = float(intrinsics["ppy"])
-    model = int(intrinsics["model"])
-    coeffs = np.asarray(intrinsics["coeffs"], dtype=np.float32)
-    if fx <= 0 or fy <= 0 or coeffs.shape != (5,):
-        raise ValueError("Camera calibration is invalid.")
-    if model not in (0, 2):
-        raise ValueError(
-            "Distortion model {} cannot be deprojected.".format(model)
-        )
-
+@lru_cache(maxsize=4)
+def _pixel_rays(width, height, ppx, ppy, fx, fy, model, coeffs):
+    """Return X and Y at 1 m for every pixel; equal for all frames of a camera."""
     u, v = np.meshgrid(
         np.arange(width, dtype=np.float32),
         np.arange(height, dtype=np.float32),
@@ -123,10 +87,47 @@ def xyz_lab_image(depth, depth_scale_m_per_unit, intrinsics):
             + coeffs[2] * (radius_squared + 2.0 * y * y)
         )
         x, y = x_undistorted, y_undistorted
+    return x, y
+
+
+def xyz_lab_image(depth, depth_scale_m_per_unit, intrinsics):
+    """Return XYZ as CIE Lab colors using fixed ranges for the F200.
+
+    X is encoded as Lab a (green-red), Y as b (blue-yellow), and Z as L
+    (lightness). XYZ ranges use the calibrated field of view and the F200's
+    nominal 0.2-1.0 m distance range.
+
+    `intrinsics` is a dictionary from `serialize_intrinsics` or an equivalent
+    structure with width, height, ppx, ppy, fx, fy, model, and coeffs.
+    """
+    import cv2
+
+    depth = np.asarray(depth)
+    if depth.ndim != 2 or depth.dtype != np.uint16:
+        raise ValueError("Depth must be a single-channel uint16 image.")
+    try:
+        depth_scale_m_per_unit = float(depth_scale_m_per_unit)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Depth scale must be a positive number.") from exc
+    if not np.isfinite(depth_scale_m_per_unit) or depth_scale_m_per_unit <= 0:
+        raise ValueError("Depth scale must be a positive number.")
+
+    intrinsics = validate_intrinsics(intrinsics)
+    width = intrinsics["width"]
+    height = intrinsics["height"]
+    if depth.shape != (height, width):
+        raise ValueError("Depth resolution does not match the camera calibration.")
+
+    fx, fy = intrinsics["fx"], intrinsics["fy"]
+    ppx, ppy = intrinsics["ppx"], intrinsics["ppy"]
+    ray_x, ray_y = _pixel_rays(
+        width, height, ppx, ppy, fx, fy,
+        intrinsics["model"], tuple(intrinsics["coeffs"]),
+    )
 
     z = depth.astype(np.float32) * float(depth_scale_m_per_unit)
-    x = x * z
-    y = y * z
+    x = ray_x * z
+    y = ray_y * z
 
     # Fixed spatial ranges ensure equal XYZ coordinates keep the same color
     # across frames and recordings.

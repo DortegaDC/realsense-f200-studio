@@ -10,6 +10,7 @@ from .api import Frame, Sequence
 from .recording import WORK_SUFFIX
 from .storage import (
     FORMAT_VERSION,
+    SOFTWARE,
     SHOT_EXTENSION,
     VIDEO_EXTENSION,
     Container,
@@ -161,7 +162,9 @@ def _recording_entries(sequence):
         for key, value in sequence.metadata.items()
         if key not in ("files", "video_codec")
     }
-    metadata.update(format_version=FORMAT_VERSION, kind="recording")
+    metadata.update(
+        format_version=FORMAT_VERSION, software=SOFTWARE, kind="recording"
+    )
     files = sequence.metadata["files"]
     yield "recording.json", json_bytes(metadata)
 

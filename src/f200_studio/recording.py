@@ -44,6 +44,7 @@ class RecordingWriter:
         self.camera_options = camera_options or {}
         self.camera_name = camera_name
         self.frames_written = 0
+        self.duration_ms = 0.0
         self.created_at = datetime.now().astimezone().isoformat(timespec="seconds")
         self._closed = False
 
@@ -87,6 +88,7 @@ class RecordingWriter:
         self.timestamps.writerow((self.frames_written, "{:.3f}".format(elapsed_ms)))
         self.timestamps_file.flush()
         self.frames_written += 1
+        self.duration_ms = elapsed_ms
 
     def _write_metadata(self, complete):
         height, width = self.frame_shape
@@ -106,15 +108,24 @@ class RecordingWriter:
         }
         (self.work_dir / "recording.json").write_bytes(json_bytes(metadata))
 
-    def close(self, complete=True):
+    def discard(self):
+        """Stop recording and delete the recorded frames."""
+        self._closed = True
+        self.timestamps_file.close()
+        shutil.rmtree(self.work_dir, ignore_errors=True)
+
+    def close(self, complete=True, output_path=None):
         """Create the recording file and return its path, or None without frames.
 
-        ``complete`` records whether the session ended normally. If the file
-        cannot be created, the temporary folder is kept.
+        ``complete`` records whether the session ended normally. ``output_path``
+        replaces the path given when the recording started. If the file cannot
+        be created, the temporary folder is kept.
         """
         if self._closed:
             return None
         self._closed = True
+        if output_path is not None:
+            self.output_path = Path(output_path)
         self.timestamps_file.close()
         if not self.frames_written:
             shutil.rmtree(self.work_dir, ignore_errors=True)
@@ -124,8 +135,8 @@ class RecordingWriter:
             pack_recording(self.work_dir, self.output_path)
         except (OSError, ValueError) as exc:
             raise OSError(
-                "{}\n\nThe recorded frames are kept in:\n{}\nUse Import 1.0 Folders "
-                "to create the recording file from them.".format(exc, self.work_dir)
+                "{}\n\nThe recorded frames are kept in:\n{}\nUse File > Import "
+                "version 1.0 folders to create the recording file from them.".format(exc, self.work_dir)
             ) from exc
         shutil.rmtree(self.work_dir, ignore_errors=True)
         return self.output_path

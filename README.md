@@ -11,6 +11,8 @@ application is named **F200 Studio**.
 ## What it can do
 
 - View RGB, infrared, depth, and XYZ/Lab visualizations one at a time.
+- Adjust the depth and color settings of the camera, with an explanation of each.
+- Use it in Spanish or English.
 - Record a camera session and replay it, including pausing and moving by frame.
 - Save each recording (`.f200video`) or shot (`.f200shot`) as a single file that
   includes the original uint16 depth data.
@@ -34,7 +36,7 @@ launches work offline. You can move or rename the folder, or copy it complete to
 another computer, without reinstalling anything.
 
 To use a camera, its Intel driver must also be installed. If it is missing,
-**View** offers to install it; see
+**Start camera** offers to install it; see
 [camera support](docs/USER_GUIDE.md#camera-support).
 
 To install and launch manually instead, with your own Python 3.11 (3.12 works for
@@ -48,8 +50,8 @@ python -m pip install -e .
 python -m f200_studio
 ```
 
-In the application, select **Load Video** to open a recording or **Load Shot** to open
-a saved frame. Sample data is in
+In the application, select **File > Open** to open a recording or a shot; the camera
+and its driver are not needed for this. Sample data is in
 [`examples/data/`](examples/data/). To run the desktop application from the
 installed command instead, use `f200-studio`.
 

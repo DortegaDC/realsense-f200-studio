@@ -128,9 +128,8 @@ class Frame:
             raise ValueError("Raw depth must be a single-channel uint16 image.")
 
     @classmethod
-    def _from_sequence(
-        cls, images, metadata, index, timestamp_ms=None
-    ):
+    def _from_images(cls, images, metadata, index=None, timestamp_ms=None):
+        """Create a frame from images in memory instead of a shot file."""
         frame = cls.__new__(cls)
         frame.path = None
         frame.metadata = metadata
@@ -386,7 +385,7 @@ class Sequence:
             for image in images.values()
         ):
             raise ValueError("An image does not match the recording size.")
-        return Frame._from_sequence(
+        return Frame._from_images(
             images, self.metadata, index, self._timestamps.get(index)
         )
 
@@ -473,3 +472,25 @@ class Sequence:
     def __exit__(self, exc_type, exc_value, traceback):
         _ = (exc_type, exc_value, traceback)
         self.close()
+
+
+def open_file(path: str | Path) -> Frame | Sequence:
+    """Open a shot or a recording, whichever the file contains.
+
+    Return a ``Frame`` for a shot and a ``Sequence`` for a recording.
+    """
+    container = Container(path)
+    try:
+        if container.has("recording.json"):
+            kind = Sequence
+        elif container.has("metadata.json"):
+            kind = Frame
+        else:
+            raise ValueError(
+                "{} is damaged or is not an F200 Studio file.".format(
+                    container.path.name
+                )
+            )
+    finally:
+        container.close()
+    return kind(path)

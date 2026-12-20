@@ -1,7 +1,8 @@
 # Python API guide
 
-The public API reads shots with `Frame` and recordings with `Sequence`. It also
-provides `convert_folder`, `import_folders`, and `export_video`. It does not need a camera.
+The public API reads shots with `Frame` and recordings with `Sequence`, or either one
+with `open_file`. It also provides `convert_folder`, `import_folders`, and
+`export_video`. It does not need a camera.
 
 ## Install
 
@@ -14,7 +15,7 @@ python -m pip install -e .
 ## Read a shot
 
 A `Frame` is created from the `.f200shot` file written by the application's
-**Shot** button:
+**Take shot** button:
 
 ```python
 from f200_studio import Frame
@@ -39,7 +40,7 @@ the shot metadata provides a scale.
 
 ## Read a sequence
 
-`Sequence` opens the `.f200video` file created by **REC**:
+`Sequence` opens the `.f200video` file created by **Record**:
 
 ```python
 from f200_studio import Sequence
@@ -68,6 +69,24 @@ XYZ is unavailable for those frames.
 `sequence.timestamps_ms` contains the capture time of each frame. Images are read
 directly from the file, without extracting it. Close the sequence, or use `with`,
 before moving or deleting the file.
+
+## Open either type
+
+`open_file` checks the content and returns a `Frame` for a shot or a `Sequence` for a
+recording:
+
+```python
+from f200_studio import Frame, open_file
+
+content = open_file("session.f200video")
+if isinstance(content, Frame):
+    print("Shot", content.size)
+else:
+    print("Recording", content.frame_count)
+```
+
+`content.metadata` contains the information saved with the images, including
+`software` (the version that created the file) and `camera_options`.
 
 ## Export an ordinary video
 
@@ -119,8 +138,11 @@ extension of the copy to `.zip`.
 | `depth/00000000.png` | Original uint16 depth, lossless |
 
 A `.f200shot` contains `metadata.json` and lossless `rgb.png`, `ir.png`,
-`depth.png`, and, when calibration is available, `xyz.png`. The JSON files have
-`format_version` 2.
+`depth.png`, and, when calibration is available, `xyz.png`.
+
+Two values in the JSON files identify versions: `format_version` is the version of
+the file format (2), and `software` is the app that created the file, such as
+`F200 Studio 2.0.0`. Version 1.0 files do not have `software`.
 
 ## Examples
 

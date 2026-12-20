@@ -16,9 +16,8 @@ python -m pip install -e .
 python -m f200_studio
 ```
 
-**Load Video** opens a recording (`.f200video`) and **Load Shot** opens a single
-saved frame (`.f200shot`). Each one is a single file. The samples under
-`examples/data` can be used without hardware.
+Recordings (`.f200video`) and shots (`.f200shot`) can be viewed without the camera or
+its driver. The samples under `examples/data` can be used to try it.
 
 ## Files
 
@@ -31,8 +30,8 @@ copy the file and change the extension of the copy to `.zip`. Version 1.0 cannot
 open them.
 
 While recording, frames are kept there in a folder ending in `.partial`. It disappears when the recording is saved. If the app or computer
-stops unexpectedly, select **Import 1.0 Folders** and choose that folder to recover the
-recorded frames.
+stops unexpectedly, select **File > Import version 1.0 folders** and choose that
+folder to recover the recorded frames.
 
 ## Camera support
 
@@ -41,8 +40,8 @@ Live view and recording require:
 - An Intel RealSense F200 connected to a USB 3.0 port.
 - Intel's camera driver (Depth Camera Manager 1.4.27.52404).
 
-Everything else is included. If the driver is missing, **View** offers to install
-it; you can also select **Install camera driver** at the bottom of the left panel.
+Everything else is included. If the driver is missing, **Start camera** offers to
+install it; you can also select **Camera > Install camera driver**.
 The app gets the installer as follows:
 
 1. It uses the copy in the `drivers` folder, if there is one.
@@ -50,45 +49,84 @@ The app gets the installer as follows:
    it, and keeps it in `drivers`.
 
 It then opens Intel's installer, which needs administrator permission. When it
-finishes, reconnect the camera and select **View**.
+finishes, reconnect the camera and select **Start camera**.
 
 **Keep a copy of the `drivers` folder.** The F200 is discontinued, so the download
 could disappear. With `f200_driver_1.4.27.52404.cab` in that folder, the driver can
 be installed without internet. The folder is excluded from Git because Intel's
 license does not allow the driver to be republished.
 
-## Controls
+## The window
 
-- The main image fills the available viewing area; the controls are grouped in
-  the left-hand panel.
-- If the controls do not all fit vertically, scroll the left panel. The mouse
-  wheel scrolls the panel when over its controls and zooms the image when over
-  the image.
-- **View**: start live camera viewing.
-- **Stop**: stop live viewing or playback.
-- **Load Video**: select and play a previously recorded sequence.
-- **Load Shot**: select and display a previously saved shot. Switch
-  image type to view its available RGB, IR, Depth, or XYZ image.
-- **REC**: enter a name and start recording. Select **Stop REC** to finish and create
-  the `.f200video` file.
-- **Shot**: enter a name to save the currently displayed frame as a `.f200shot` file.
-  It preserves
-  the original uint16 depth values.
-- **Export Video (AVI)**: save the selected image type of the open recording as an
-  ordinary video for other programs.
-- **Import 1.0 Folders**: select a recording or shot folder from version 1.0, or a
-  folder that contains several, to import them all as single files. The originals
-  are not changed, and importing them again does not create duplicates.
-- **Show My Files**: open the `recordings` folder.
-- **Image type**: switch among IR, RGB, Depth, and XYZ while viewing or playing.
-- **Depth**: the display automatically stretches the colors across the valid
-  distances in each frame. Colors can therefore vary between frames; invalid
-  pixels remain black. This changes only the preview, not the raw depth data.
-- **Previous / Next**: step through a loaded sequence one frame at a time.
-- **Mouse wheel** over the image: zoom in or out, centered around the pointer.
-  Right-click and drag to pan while zoomed. **Fit** restores the whole image.
+The app starts in Spanish. Select **Ver > Idioma > English** to change it. This
+guide uses the English names.
 
-Camera configuration controls apply to live viewing, not saved playback.
+| Area | What it contains |
+| --- | --- |
+| Menus | Files, image and language options, camera, and help |
+| Left panel | **Start camera** and the camera settings. Hide it with **P** |
+| Above the image | Image type: Color, Infrared, Depth, or XYZ |
+| Below the image | Recording controls for the camera, or the timeline of a recording |
+
+### View files
+
+Select **File > Open** (Ctrl+O). The app detects whether the file is a recording or
+a shot. This does not need the camera or its driver. **Open recent** lists the last
+files used.
+
+For a recording, use the buttons or drag the timeline. The left panel shows the
+camera settings that were used, and the bar at the bottom of the window shows
+the version of F200 Studio that created the file.
+
+### Record and take shots
+
+1. Select **Start camera**.
+2. Select **Record**. Recording starts at once: the image gets a red border and a
+   sign with the elapsed time.
+3. Select **Stop recording**, and then enter a name or select **Discard**.
+
+**Take shot** keeps the image shown at that moment, and then asks for a name or
+**Discard**. It also works with a recording, playing or paused, and while recording
+without interrupting it. Shots include the original uint16 depth values.
+
+### Camera settings
+
+Rest the pointer on a setting to see what it does, its range, and its initial
+value. Select **Color image** to see the settings of the color camera. **Restore
+default settings** returns all of them to their initial values. The exposure and
+the white balance can only be changed after turning off their automatic setting.
+
+### Image
+
+- The mouse wheel zooms at the pointer. Drag with the right button to move the
+  image. **Fit** shows all of it again.
+- **Depth** stretches its colors across the valid distances of each frame, so
+  colors can vary between frames. Points without a valid distance are black. This
+  does not change the saved depth values.
+
+### Other commands
+
+- **File > Export video (AVI)** saves the selected image type of the open recording
+  as an ordinary video for other programs.
+- **File > Import version 1.0 folders** converts a recording or shot folder from
+  version 1.0, or every one inside a folder. The originals are not changed, and
+  importing them again does not create duplicates.
+- **File > Show my files** opens the `recordings` folder.
+
+### Keyboard
+
+| Key | Action |
+| --- | --- |
+| Ctrl+O | Open a recording or shot |
+| R | Start or stop recording |
+| S | Take a shot |
+| Space | Play or pause |
+| Left, right | Previous or next frame |
+| 1 to 4 | Image type |
+| F | Show the whole image |
+| P | Show or hide the left panel |
+| Ctrl+E | Export the recording as video |
+| F1 | Show this list |
 
 ## Troubleshooting
 
@@ -98,6 +136,6 @@ Camera configuration controls apply to live viewing, not saved playback.
   `C:\F200 Studio`. Its full path must not exceed 120 characters.
 - **Windows shows a security warning:** this can appear for files downloaded from
   the internet. Select **More info > Run anyway** if you trust the source.
-- **View cannot start the camera:** use a USB 3.0 port, reconnect the camera, and
-  close other programs that use it.
+- **The camera cannot be started:** use a USB 3.0 port, and close other programs
+  that use it. If it worked before, unplug it and plug it in again.
 - **To repair the app:** close it, delete the `.runtime` folder, and launch again.

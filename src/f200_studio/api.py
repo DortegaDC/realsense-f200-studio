@@ -8,7 +8,8 @@ import numpy as np
 
 from .camera import colorize_depth
 from .color_alignment import ColorAlignment
-from .depth_view import CONTOUR_COLOR, MAIN_CONTOUR_COLOR, DepthView, contour_lines
+from .contours import LIGHT_COLOR, contour_segments, draw_contours, draw_segments
+from .depth_view import DepthView
 from .measure import Measurement, measure_extremes, measure_point
 from .point_cloud import PointCloud, available_colorings, create_point_cloud
 from .storage import (
@@ -18,7 +19,7 @@ from .storage import (
     frame_name,
     parse_timestamps,
 )
-from .xyz import validate_intrinsics, xyz_lab_image
+from .xyz import pixel_rays, validate_intrinsics, xyz_lab_image
 
 
 class Frame:
@@ -296,15 +297,21 @@ class Frame:
         if image is None or not (self.can_measure_color if in_color else self.can_measure):
             return None
         view = view or DepthView()
-        depth, scale = self._images["depth_raw"], self.depth_scale_m_per_unit
-        image = image.copy() if in_color else cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-        masks = contour_lines(depth, scale, view.contour_step_mm, view.contour_at_mm)
-        for mask, color in zip(masks, (CONTOUR_COLOR, MAIN_CONTOUR_COLOR)):
-            if in_color:
-                mask = self.color_alignment.depth_mask_in_color(
-                    mask, depth, scale, self.depth_intrinsics, image.shape[:2]
-                )
-            image[mask] = color
+        lines = (
+            self._images["depth_raw"], self.depth_scale_m_per_unit,
+            view.contour_step_mm, view.contour_at_mm,
+        )
+        if not in_color:
+            image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+            draw_contours(image, *lines, LIGHT_COLOR)
+            return image
+        image = image.copy()
+        segments = contour_segments(*lines)
+        ray_x, ray_y = map(segments.interpolate, pixel_rays(self.depth_intrinsics))
+        # Both ends of a piece are at the distance of its line.
+        depth_m = np.repeat(segments.distance_mm[:, None] / 1000.0, 2, axis=1)
+        x, y = self.color_alignment.project(ray_x, ray_y, depth_m)
+        draw_segments(image, x, y, segments.is_main, LIGHT_COLOR)
         return image
 
     @property

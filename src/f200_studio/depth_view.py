@@ -5,11 +5,11 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from .contours import DARK_COLOR, draw_contours
+
 AUTO, WINDOW, FIXED = "auto", "window", "fixed"
 # Working range of the F200, used by the fixed scale.
 FIXED_RANGE_MM = (200.0, 1200.0)
-MAIN_CONTOUR_COLOR = (255, 0, 255)  # BGR; the palette does not contain it.
-CONTOUR_COLOR = (0, 220, 255)  # Over the color and infrared images.
 
 # The colors of ``colorize_depth``, from near (blue) to far (red).
 PALETTE = cv2.applyColorMap(
@@ -70,6 +70,11 @@ class DepthView:
             near, far = float(limits[0]), float(limits[1])
         return DepthRange(near, far)
 
+    @property
+    def hides_outside(self):
+        """Whether something disappears: in automatic mode nothing is outside."""
+        return self.hide_outside and self.mode != AUTO
+
     def outside(self, depth, depth_scale):
         """Return which points are outside the range, or None in automatic mode."""
         if self.mode == AUTO:
@@ -87,11 +92,10 @@ class DepthView:
             return np.zeros((*depth.shape, 3), np.uint8)
         image = self._color_table(limits, depth_scale)[depth]
         if contours and self.contours:
-            lines, main = contour_lines(
-                depth, depth_scale, self.contour_step_mm, self.contour_at_mm
+            draw_contours(
+                image, depth, depth_scale, self.contour_step_mm, self.contour_at_mm,
+                DARK_COLOR,
             )
-            image[lines] //= 4
-            image[main] = MAIN_CONTOUR_COLOR
         return image
 
     def _color_table(self, limits, depth_scale):
@@ -113,39 +117,3 @@ class DepthView:
                 table[outside] = gray.astype(np.uint8)[:, None]
         table[0] = 0
         return table
-
-
-def smooth_depth(depth):
-    """Return depth as float32 with less noise; points without depth do not count."""
-    values = depth.astype(np.float32)
-    valid = (depth > 0).astype(np.float32)
-    total = cv2.GaussianBlur(values, (9, 9), 1.5)
-    weight = cv2.GaussianBlur(valid, (9, 9), 1.5)
-    return total / np.maximum(weight, np.float32(1e-6)) * valid
-
-
-def contour_lines(depth, depth_scale, step_mm, at_mm):
-    """Return two masks: the pixels of every contour line, and of the main one.
-
-    The space is divided into layers of ``step_mm``, and a line is where two
-    neighboring pixels are in different layers. One of the limits is ``at_mm``.
-    """
-    distance = smooth_depth(depth) * np.float32(depth_scale * 1000.0)
-    # Whole layers are added to avoid negative numbers, which round differently.
-    before = int(at_mm // step_mm) + 1
-    start = at_mm - before * step_mm
-    layer = ((distance - np.float32(start)) * np.float32(1.0 / step_mm)).astype(np.int32)
-    # Neighbors are compared as small numbers, which is several times faster.
-    beyond = (layer >= before).view(np.uint8)
-    layer = layer.astype(np.uint8)
-    valid = depth > 0
-    both_across = valid[:, :-1] & valid[:, 1:]
-    both_down = valid[:-1] & valid[1:]
-
-    def borders(values):
-        lines = np.zeros(depth.shape, bool)
-        lines[:, :-1] = (values[:, :-1] != values[:, 1:]) & both_across
-        lines[:-1] |= (values[:-1] != values[1:]) & both_down
-        return lines
-
-    return borders(layer), borders(beyond)

@@ -7,6 +7,8 @@ screen and passes on the movements of the mouse. All positions are canvas pixels
 import cv2
 import numpy as np
 
+from ..contours import draw_segments
+
 CLOUD_BACKGROUND = (20, 14, 11)  # BGR
 # Direction of view of the buttons, as (yaw, pitch) in degrees.
 CLOUD_VIEWS = {"front": (0, 0), "side": (-90, 0), "top": (0, 90)}
@@ -121,6 +123,8 @@ class CloudScene(Scene):
     MAX_ZOOM = 20.0
     can_rotate = True
     DEGREES_PER_PIXEL = 0.35
+    # The lines are on the surface: they must be clearly behind it to be covered.
+    LINE_MARGIN = 0.02
     NEAREST_MM = 20.0  # Closer points are behind the point of view.
 
     def __init__(self):
@@ -238,6 +242,9 @@ class CloudScene(Scene):
             offsets = (np.arange(size)[:, None] * width + np.arange(size)).ravel()
             places = first[:, None] + offsets.astype(np.int32)
             owners[places.ravel()] = np.repeat(visible, size * size)
+            distances = depth
+        else:
+            distances = np.empty(0, np.float32)
         self._owners = owners.reshape(height, width)
 
         # Owner -1 is the extra color at the end: the background.
@@ -252,7 +259,37 @@ class CloudScene(Scene):
                 interpolation=cv2.INTER_NEAREST,
             )[: self.height, : self.width]
         self.image = np.ascontiguousarray(picture)
+        if self.cloud.contours is not None:
+            self._draw_contours(self.cloud.contours, distances)
         return self.image
+
+    def _draw_contours(self, contours, distances):
+        """Draw the lines, except where a nearer surface covers them.
+
+        ``distances`` contains the distance of every point to the point of view.
+        """
+        x, y, depth = (
+            values.reshape(-1, 2) for values in self._project(contours.ends.reshape(-1, 3))
+        )
+        height, width = self._owners.shape
+        column = np.floor(x.mean(axis=1) / self._block)
+        row = np.floor(y.mean(axis=1) / self._block)
+        visible = np.flatnonzero(
+            (depth > self.NEAREST_MM).all(axis=1)
+            & (column >= 0) & (column < width) & (row >= 0) & (row < height)
+        )
+        owner = self._owners[
+            row[visible].astype(np.intp), column[visible].astype(np.intp)
+        ]
+        # Owner -1 is the background, which covers nothing.
+        surface = np.append(distances, np.float32(np.inf))[owner]
+        visible = visible[
+            depth[visible].mean(axis=1) * (1 - self.LINE_MARGIN) <= surface
+        ]
+        draw_segments(
+            self.image, x[visible], y[visible], contours.is_main[visible],
+            contours.color,
+        )
 
     def axes(self):
         """Return the direction on the screen of the X, Y, and Z axes."""

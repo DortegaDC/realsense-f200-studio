@@ -159,7 +159,8 @@ on, and work live and with recordings and shots, until you clear them:
 **Contour lines**, beside them, joins the points at the same distance, like on a map.
 They can be shown over any image. **Position** is the distance of the main line, in
 magenta, and **Separation** the distance between one line and the next. After clicking
-a bar, the arrow keys adjust it. The lines use the distance forward from the camera.
+a bar, the arrow keys adjust it. Where the depth jumps, such as at the edge of an
+object, there are no lines. They use the distance forward from the camera.
 
 The measured distance is the straight line from the depth camera to the point. Each measurement
 uses the median of 5 x 5 points, and the nearest and farthest points ignore isolated

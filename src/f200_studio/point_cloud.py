@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .depth_view import MAIN_CONTOUR_COLOR, DepthView, contour_lines, smooth_depth
+from .contours import DARK_COLOR, LIGHT_COLOR, contour_segments, smooth_depth
+from .depth_view import DepthView
 from .xyz import pixel_rays
 
 PLAIN, IMAGE, INFRARED = "plain", "image", "infrared"
@@ -25,6 +26,19 @@ def typical_intrinsics(width, height):
 
 
 @dataclass(frozen=True)
+class CloudContours:
+    """Contour lines in space, as short straight pieces.
+
+    ``ends`` is a float32 array of N x 2 x 3 millimeters, and ``is_main`` selects the
+    pieces of the main line. ``color`` is the BGR color of the others.
+    """
+
+    ends: np.ndarray
+    is_main: np.ndarray
+    color: tuple
+
+
+@dataclass(frozen=True)
 class PointCloud:
     """Points seen by the depth camera.
 
@@ -32,7 +46,7 @@ class PointCloud:
     Z forward from the camera. ``colors`` is a uint8 array of N x 3 in BGR order.
     ``pixels`` is the position of each point in the depth image, as
     ``y * width + x``, in increasing order. ``step`` is the separation of the
-    pixels that were used.
+    pixels that were used. ``contours`` is None unless they were requested.
     """
 
     points: np.ndarray
@@ -40,6 +54,7 @@ class PointCloud:
     pixels: np.ndarray
     width: int
     step: int
+    contours: CloudContours | None = None
 
 
 def available_colorings(frame):
@@ -93,20 +108,35 @@ def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
     # The distance coloring already shows in gray what is outside.
     if outside is not None and not view.hide_outside and coloring != DISTANCE:
         colors[outside[rows, columns]] //= 3
-    if view.contours:
-        lines, main = contour_lines(
-            depth, scale, view.contour_step_mm, view.contour_at_mm
-        )
-        colors[lines[rows, columns]] //= 4
-        colors[main[rows, columns]] = MAIN_CONTOUR_COLOR
-
     return PointCloud(
         points=np.column_stack([x * z, y * z, z]).astype(np.float32),
         colors=colors,
         pixels=rows * step * frame.width + columns * step,
         width=frame.width,
         step=step,
+        contours=(
+            _contours(np.ascontiguousarray(depth), scale, ray_x, ray_y, view, coloring)
+            if view.contours
+            else None
+        ),
     )
+
+
+def _contours(depth, scale, ray_x, ray_y, view, coloring):
+    """Return the lines in space, only at the distances that are shown."""
+    segments = contour_segments(
+        depth, scale, view.contour_step_mm, view.contour_at_mm
+    )
+    z = np.repeat(segments.distance_mm[:, None], 2, axis=1)
+    ends = np.stack(
+        [segments.interpolate(ray_x) * z, segments.interpolate(ray_y) * z, z], axis=-1
+    ).astype(np.float32)
+    shown = np.ones(len(ends), bool)
+    if view.hides_outside:
+        limits = view.range_of(depth, scale)
+        shown = (z[:, 0] >= limits.near_mm) & (z[:, 0] <= limits.far_mm)
+    color = DARK_COLOR if coloring in (PLAIN, DISTANCE) else LIGHT_COLOR
+    return CloudContours(ends[shown], segments.is_main[shown], color)
 
 
 def _shaded_colors(depth, scale, ray_x, ray_y):

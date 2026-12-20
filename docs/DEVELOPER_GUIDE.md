@@ -49,7 +49,8 @@ src/f200_studio/
   _camera/           Bundled librealsense and pyrealsense
   gui.py             F200App: the main window and its commands
   measure.py         Real distances and nearest and farthest points
-  depth_view.py      DepthView: distances, colors, and contour lines
+  depth_view.py      DepthView: distances and colors
+  contours.py        Contour lines
   point_cloud.py     3D points of a frame and their colors
   color_alignment.py Relation between color and depth pixels
   player.py          Player: playback clock and position

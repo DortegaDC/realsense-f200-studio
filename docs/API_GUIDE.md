@@ -92,7 +92,8 @@ print(cloud.colors)  # uint8, N x 3 in BGR order
 The first argument is `"plain"`, `"image"` (color camera), `"infrared"`,
 `"distance"`, or `"xyz"` (the colors of `get_xyz`); `frame.point_cloud_colorings` contains those that the file allows.
 `step=2` uses one of every two pixels in each direction. The result is `None` without
-raw depth. If `frame.depth_intrinsics` is `None`, the positions are only approximate.
+raw depth. With `contours=True` in the view, `cloud.contours.ends` contains the lines.
+If `frame.depth_intrinsics` is `None`, the positions are only approximate.
 
 ## Read a sequence
 

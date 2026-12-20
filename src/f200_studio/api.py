@@ -290,9 +290,10 @@ class Frame:
     ) -> PointCloud | None:
         """Return the 3D points in millimeters, or ``None`` without raw depth.
 
-        ``coloring`` is ``"plain"``, ``"image"`` (color camera), ``"infrared"``, or
-        ``"distance"``. ``view`` selects the distances to include, and ``step``
-        uses one of every few pixels. Without the camera calibration, the shape is
+        ``coloring`` is ``"plain"``, ``"image"`` (color camera), ``"infrared"``,
+        ``"distance"``, or ``"xyz"`` (a color for each position, as in ``get_xyz``).
+        ``view`` selects the distances to include, and ``step`` uses one of every few
+        pixels. Without the camera calibration, the shape is
         only approximate.
         """
         if not self.can_measure:

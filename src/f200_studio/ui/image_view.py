@@ -10,7 +10,7 @@ from ..i18n import tr
 from .scenes import CloudScene, FlatScene
 from .theme import ACCENT_DARK, BACKGROUND, BORDER, DANGER, MUTED_TEXT, TEXT
 
-IMAGE_TYPES = ("RGB", "IR", "Depth", "XYZ", "3D")
+IMAGE_TYPES = ("RGB", "IR", "Depth", "3D")
 AXIS_COLORS = ("#ff6b6b", "#5be37d", "#4aa8ff")
 FLASH_MS = 130
 NOTICE_MS = 2500
@@ -21,7 +21,6 @@ def image_type_label(key):
         "RGB": tr("Color"),
         "IR": tr("Infrared"),
         "Depth": tr("Depth"),
-        "XYZ": "XYZ",
         "3D": "3D",
     }[key]
 

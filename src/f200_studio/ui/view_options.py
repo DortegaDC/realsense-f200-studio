@@ -6,7 +6,7 @@ from tkinter import ttk
 
 from ..depth_view import AUTO, FIXED, WINDOW
 from ..i18n import tr
-from ..point_cloud import DISTANCE, IMAGE, INFRARED, PLAIN
+from ..point_cloud import DISTANCE, IMAGE, INFRARED, PLAIN, XYZ
 from .widgets import Slider, Tooltip
 
 CENTERS_MM = tuple(range(150, 2001, 5))
@@ -162,6 +162,14 @@ class ViewOptions(ttk.Frame):
             (
                 DISTANCE, tr("By distance"),
                 tr("The same colors as the depth image."),
+            ),
+            (
+                XYZ, "XYZ",
+                tr(
+                    "Each position in space has its own color: X from green to red, Y "
+                    "from blue to yellow, and Z from dark to light. Needs the camera "
+                    "calibration."
+                ),
             ),
         ):
             self._coloring_buttons[value] = self._add_choice(

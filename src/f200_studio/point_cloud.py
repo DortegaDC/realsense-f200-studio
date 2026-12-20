@@ -7,8 +7,8 @@ import numpy as np
 from .depth_view import DepthView, contour_lines, smooth_depth
 from .xyz import pixel_rays
 
-PLAIN, IMAGE, INFRARED, DISTANCE = "plain", "image", "infrared", "distance"
-COLORINGS = (PLAIN, IMAGE, INFRARED, DISTANCE)
+PLAIN, IMAGE, INFRARED = "plain", "image", "infrared"
+DISTANCE, XYZ = "distance", "xyz"
 
 PLAIN_COLOR = (214, 208, 200)  # BGR
 NO_IMAGE_COLOR = (90, 90, 90)  # Points that the color camera does not see.
@@ -51,7 +51,10 @@ def available_colorings(frame):
         available.append(IMAGE)
     if frame.has_ir:
         available.append(INFRARED)
-    return (*available, DISTANCE)
+    available.append(DISTANCE)
+    if frame.has_xyz:
+        available.append(XYZ)
+    return tuple(available)
 
 
 def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
@@ -83,6 +86,8 @@ def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
         colors = _image_colors(frame, x, y, z)
     elif coloring == INFRARED:
         colors = _infrared_colors(frame.get_ir()[::step, ::step][rows, columns])
+    elif coloring == XYZ:
+        colors = frame.get_xyz()[::step, ::step][rows, columns]
     else:
         colors = view.colorize(depth, scale, contours=False)[rows, columns]
 

@@ -10,7 +10,7 @@ application is named **F200 Studio**.
 
 ## What it can do
 
-- View RGB, infrared, depth, and XYZ/Lab visualizations one at a time.
+- View color, infrared, depth, and 3D, one at a time.
 - See small depth differences around any distance, with contour lines.
 - Turn, move, and zoom a 3D point cloud, with or without colors.
 - Adjust the depth and color settings of the camera, with an explanation of each.

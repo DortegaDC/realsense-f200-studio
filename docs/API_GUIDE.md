@@ -84,8 +84,8 @@ print(cloud.points)  # float32, N x 3 millimeters: X right, Y down, Z forward
 print(cloud.colors)  # uint8, N x 3 in BGR order
 ```
 
-The first argument is `"plain"`, `"image"` (color camera), `"infrared"`, or
-`"distance"`; `frame.point_cloud_colorings` contains those that the file allows.
+The first argument is `"plain"`, `"image"` (color camera), `"infrared"`,
+`"distance"`, or `"xyz"` (the colors of `get_xyz`); `frame.point_cloud_colorings` contains those that the file allows.
 `step=2` uses one of every two pixels in each direction. The result is `None` without
 raw depth. If `frame.depth_intrinsics` is `None`, the positions are only approximate.
 

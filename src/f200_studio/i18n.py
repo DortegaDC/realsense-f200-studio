@@ -72,6 +72,10 @@ SPANISH = {
     "By distance": "Por distancia",
     "The same colors as the depth image.":
         "Los mismos colores que la imagen de profundidad.",
+    "Each position in space has its own color: X from green to red, Y from blue to "
+    "yellow, and Z from dark to light. Needs the camera calibration.":
+        "Cada posición del espacio tiene su color: X de verde a rojo, Y de azul a "
+        "amarillo y Z de oscuro a claro. Necesita la calibración de la cámara.",
     "Front": "Frente",
     "Side": "Lado",
     "Top": "Arriba",
@@ -211,8 +215,8 @@ SPANISH = {
     "Shots": "Fotos",
     "Opened: {}": "Abierto: {}",
     "Created with {}.": "Creado con {}.",
-    "The file has no calibration: XYZ is unavailable and 3D is approximate.":
-        "El archivo no incluye la calibración: no hay XYZ y el 3D es aproximado.",
+    "The file has no calibration: the 3D shape is approximate.":
+        "El archivo no incluye la calibración: la forma en 3D es aproximada.",
     "Could not open the file": "No se pudo abrir el archivo",
     "Could not open the folder": "No se pudo abrir la carpeta",
     "Playback error": "Error de reproducción",

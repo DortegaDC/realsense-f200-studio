@@ -65,7 +65,7 @@ guide uses the English names.
 | --- | --- |
 | Menus | Files, image and language options, camera, and help |
 | Left panel | **Start camera** and the camera settings. Hide it with **P** |
-| Above the image | Image type: Color, Infrared, Depth, XYZ, or 3D, and its options |
+| Above the image | Image type: Color, Infrared, Depth, or 3D, and its options |
 | Below the image | Recording controls for the camera, or the timeline of a recording |
 
 ### View files
@@ -137,11 +137,12 @@ point, which is longer away from the center of the image.
 image moves, it uses a quarter of the points to be fast.
 
 Points can have no color (light and shadow), the color of the color camera, the
-infrared brightness, or colors by distance. The options of **Depth** also work here:
+infrared brightness, colors by distance, or **XYZ**, where each position in space has
+its own color (X from green to red, Y from blue to yellow, Z from dark to light). The options of **Depth** also work here:
 for example, **Window** with **Hide the rest** keeps only one object.
 
 Files from version 1.0 do not include the calibration. Their 3D shape is approximate,
-and they cannot use the color camera.
+and they cannot use the color camera or XYZ.
 
 ### Real distances
 
@@ -179,7 +180,7 @@ that older files do not include; measure those files in the other images.
 | S | Take a shot |
 | Space | Play or pause |
 | Left, right | Previous or next frame |
-| 1 to 5 | Image type |
+| 1 to 4 | Image type |
 | C, L, D | Show the nearest point, the farthest point, or the distance at the pointer |
 | F | Show the whole image |
 | P | Show or hide the left panel |

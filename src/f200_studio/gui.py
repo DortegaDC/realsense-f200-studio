@@ -312,7 +312,7 @@ class F200App:
             ("S", tr("Take a shot")),
             (tr("Space"), tr("Play or pause")),
             ("\u2190  \u2192", tr("Previous or next frame")),
-            ("1 - 5", tr("Change the image type")),
+            ("1 - 4", tr("Change the image type")),
             ("C", tr("Show the nearest point")),
             ("L", tr("Show the farthest point")),
             ("D", tr("Show the distance at the pointer")),
@@ -364,12 +364,11 @@ class F200App:
         if key == "3D":
             self._show_cloud()
             return
-        # Depth and XYZ colors are calculated here, only when they are shown.
+        # Depth colors are calculated here, only when they are shown.
         image = {
             "RGB": self.frame.get_rgb,
             "IR": self.frame.get_ir,
             "Depth": lambda: self.frame.get_depth(self.depth_view),
-            "XYZ": self.frame.get_xyz,
         }[key]()
         if image is None:
             self.view.show_message(
@@ -580,8 +579,7 @@ class F200App:
             parts.append(tr("Created with {}.", software))
         if content.depth_intrinsics is None:
             parts.append(tr(
-                    "The file has no calibration: XYZ is unavailable and 3D is "
-                    "approximate."
+                    "The file has no calibration: the 3D shape is approximate."
                 ))
         return "  ".join(parts)
 

@@ -101,7 +101,9 @@ def test_points_are_real_millimeters():
 
 def test_colorings():
     frame = scene_frame()
-    assert frame.point_cloud_colorings == ("plain", "image", "infrared", "distance")
+    assert frame.point_cloud_colorings == (
+        "plain", "image", "infrared", "distance", "xyz"
+    )
     for coloring in frame.point_cloud_colorings:
         cloud = frame.get_point_cloud(coloring, step=2)
         assert cloud.colors.shape == (240 * 300, 3)
@@ -110,7 +112,7 @@ def test_colorings():
     assert tuple(image.colors[center]) == (0, 0, 200)
 
     old = scene_frame(intrinsics=None, aligned=False)
-    assert "image" not in old.point_cloud_colorings
+    assert old.point_cloud_colorings == ("plain", "infrared", "distance")
     assert len(old.get_point_cloud("infrared").points)
     with pytest.raises(ValueError, match="3D"):
         old.get_point_cloud("image")

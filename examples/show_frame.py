@@ -1,4 +1,4 @@
-"""Display the RGB, IR, depth, and XYZ images from one saved Shot folder."""
+"""Display the RGB, IR, depth, and XYZ images from one saved shot."""
 
 import argparse
 from pathlib import Path
@@ -8,7 +8,7 @@ import cv2
 from f200_studio import Frame
 
 
-DEFAULT_SHOT = Path(__file__).resolve().parent / "data" / "shots" / "synthetic-motion-shot"
+DEFAULT_SHOT = Path(__file__).resolve().parent / "data" / "synthetic-motion.f200shot"
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
         nargs="?",
         type=Path,
         default=DEFAULT_SHOT,
-        help="Shot directory (defaults to the bundled synthetic sample).",
+        help="Shot file (defaults to the bundled synthetic sample).",
     )
     args = parser.parse_args()
     frame = Frame(args.shot)

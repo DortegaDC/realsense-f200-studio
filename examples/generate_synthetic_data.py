@@ -1,12 +1,12 @@
 """Generate small, deterministic sample recordings and shots without a camera."""
 
-import json
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from f200_studio.recording import RecordingWriter
+from f200_studio.storage import SHOT_EXTENSION, VIDEO_EXTENSION, save_shot
 from f200_studio.xyz import xyz_lab_image
 
 
@@ -15,6 +15,7 @@ DATA_DIR = ROOT / "data"
 WIDTH = 320
 HEIGHT = 240
 FPS = 12.0
+CAMERA_NAME = "Synthetic demo data - not captured by a camera"
 DEPTH_SCALE = 0.001
 FRAME_COUNT = 12
 INTRINSICS = {
@@ -97,75 +98,52 @@ def make_frame(index, sequence):
     return rgb, infrared, depth
 
 
-def write_sequence(name, variant):
+def write_sequence(path, variant):
     writer = RecordingWriter(
-        DATA_DIR / "sequences",
+        path,
         (HEIGHT, WIDTH),
         FPS,
         DEPTH_SCALE,
         depth_intrinsics=INTRINSICS,
-        folder_name=name,
-        camera_name="Synthetic demo data - not captured by a camera",
+        camera_name=CAMERA_NAME,
     )
     completed = False
     try:
         for index in range(FRAME_COUNT):
             rgb, infrared, depth = make_frame(index, variant)
-            writer.write(rgb, infrared, depth)
+            writer.write(rgb, infrared, depth, elapsed_ms=index * 1000 / FPS)
         completed = True
     finally:
         writer.close(complete=completed)
 
 
-def write_shot(name, index, variant):
-    destination = DATA_DIR / "shots" / name
-    destination.mkdir(parents=True)
+def write_shot(path, index, variant):
     rgb, infrared, depth = make_frame(index, variant)
-    xyz = xyz_lab_image(depth, DEPTH_SCALE, INTRINSICS)
     images = {
         "rgb": rgb,
         "ir": infrared,
-        "xyz": xyz,
+        "xyz": xyz_lab_image(depth, DEPTH_SCALE, INTRINSICS),
         "depth": depth,
     }
-    for image_name, image in images.items():
-        path = destination / (image_name + ".png")
-        if not cv2.imwrite(str(path), image):
-            raise OSError("Could not save synthetic image: {}".format(path))
-
     metadata = {
-        "format_version": 1,
-        "camera": "Synthetic demo data - not captured by a camera",
+        "camera": CAMERA_NAME,
         "width": WIDTH,
         "height": HEIGHT,
         "frame_index": index,
         "timestamp_ms": round(index * 1000 / FPS, 3),
         "depth_scale_m_per_unit": DEPTH_SCALE,
         "depth_intrinsics": INTRINSICS,
-        "files": {key: key + ".png" for key in images},
     }
-    (destination / "metadata.json").write_text(
-        json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
-    )
+    save_shot(path, images, metadata)
 
 
 def main():
-    sequence_dir = DATA_DIR / "sequences"
-    shot_dir = DATA_DIR / "shots"
-    if sequence_dir.exists() or shot_dir.exists():
-        raise FileExistsError(
-            "Synthetic output already exists under {}; move it before regenerating "
-            "the sample data.".format(
-                DATA_DIR
-            )
-        )
-    sequence_dir.mkdir(parents=True)
-    shot_dir.mkdir()
-    write_sequence("synthetic-motion", "motion")
-    write_sequence("synthetic-depth", "depth")
-    write_shot("synthetic-motion-shot", 6, "motion")
-    write_shot("synthetic-depth-shot", 5, "depth")
-    print("Synthetic sample sequences and shots created under {}.".format(DATA_DIR))
+    DATA_DIR.mkdir(exist_ok=True)
+    for variant, shot_index in (("motion", 6), ("depth", 5)):
+        name = "synthetic-" + variant
+        write_sequence(DATA_DIR / (name + VIDEO_EXTENSION), variant)
+        write_shot(DATA_DIR / (name + SHOT_EXTENSION), shot_index, variant)
+    print("Synthetic recordings and shots created under {}.".format(DATA_DIR))
 
 
 if __name__ == "__main__":

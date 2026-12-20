@@ -1,10 +1,9 @@
 """Desktop application for viewing and recording an Intel RealSense F200.
 
 The camera remains off when the application opens. Select View or REC to start
-it. Recordings include the calibration needed to reconstruct XYZ during playback.
+it. Each recording (.f200video) or shot (.f200shot) is saved as a single file.
 """
 
-import json
 import math
 import os
 import threading
@@ -12,7 +11,7 @@ import time
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import cv2
 from PIL import Image, ImageTk
@@ -20,8 +19,10 @@ from PIL import Image, ImageTk
 from .api import Frame, Sequence
 from .camera import colorize_depth, configure_legacy_realsense
 from .driver import is_driver_installed, launch_installer, prepare_installer
+from .convert import convert_folder, converted_path, export_video
 from .recording import RecordingWriter
-from .xyz import serialize_intrinsics, validate_intrinsics, xyz_lab_image
+from .storage import SHOT_EXTENSION, VIDEO_EXTENSION, save_shot
+from .xyz import serialize_intrinsics, xyz_lab_image
 
 
 SETTING_SPECS = (
@@ -31,6 +32,9 @@ SETTING_SPECS = (
     ("MotionRangeTradeOff", "RS_OPTION_F200_MOTION_RANGE", 0),
     ("DepthConfidenceThreshold", "RS_OPTION_F200_CONFIDENCE_THRESHOLD", 6),
 )
+
+VIDEO_TYPES = (("F200 recording", "*" + VIDEO_EXTENSION),)
+SHOT_TYPES = (("F200 shot", "*" + SHOT_EXTENSION),)
 
 BACKGROUND = "#101318"
 PANEL = "#191e26"
@@ -84,6 +88,7 @@ class F200App:
         )
         self.frame_status = tk.StringVar(value="")
         self._building_settings = False
+        self.exporting = False
 
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -300,6 +305,26 @@ class F200App:
         for column in range(3):
             player_bar.columnconfigure(column, weight=1)
 
+        files_frame = ttk.LabelFrame(sidebar, text="Files", padding=(8, 7))
+        files_frame.pack(fill=tk.X, pady=(10, 0))
+        self.export_button = ttk.Button(
+            files_frame, text="Export Video (AVI)", command=self.export_recording
+        )
+        self.export_button.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(
+            files_frame,
+            text="Folders saved by version 1.0:",
+            style="Muted.TLabel",
+        ).pack(anchor=tk.W, padx=3)
+        folder_buttons = ttk.Frame(files_frame, style="Panel.TFrame")
+        folder_buttons.pack(fill=tk.X, pady=(3, 0))
+        ttk.Button(
+            folder_buttons, text="Open Folder", command=self.load_folder
+        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 3))
+        ttk.Button(
+            folder_buttons, text="Convert Folder", command=self.convert_old_folder
+        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(3, 0))
+
         settings = ttk.LabelFrame(
             sidebar, text="Camera settings (live view)", padding=(8, 7)
         )
@@ -367,6 +392,9 @@ class F200App:
         self.previous_button.configure(state=player_state)
         self.play_button.configure(state=player_state)
         self.next_button.configure(state=player_state)
+        self.export_button.configure(
+            state=tk.NORMAL if playback and not self.exporting else tk.DISABLED
+        )
         for control in self.option_controls.values():
             control.configure(state=tk.NORMAL if live else tk.DISABLED)
         self.play_button.configure(
@@ -657,34 +685,56 @@ class F200App:
             self._stop_all(complete=False)
             messagebox.showerror("F200 error", str(exc), parent=self.root)
 
+    def _ask_save_path(self, title, extension, types, initial_name, folder=None):
+        """Ask for a destination and make sure it has the right extension."""
+        name = filedialog.asksaveasfilename(
+            parent=self.root,
+            title=title,
+            defaultextension=extension,
+            filetypes=types,
+            initialfile=initial_name,
+            **({"initialdir": str(folder)} if folder else {}),
+        )
+        if not name:
+            return None
+        path = Path(name)
+        if path.suffix.lower() != extension:
+            path = path.with_name(path.name + extension)
+            # The dialog only confirmed replacing the name without extension.
+            if path.exists() and not messagebox.askyesno(
+                title, "{} already exists. Replace it?".format(path.name),
+                parent=self.root,
+            ):
+                return None
+        return path
+
+    def _finish_recording(self, complete=True):
+        """Save the current recording and return a status message."""
+        recording, self.recording = self.recording, None
+        self.status.set("Saving the recording...")
+        self.root.update_idletasks()
+        try:
+            path = recording.close(complete=complete)
+        except OSError as exc:
+            messagebox.showerror("Could not save recording", str(exc), parent=self.root)
+            return "The recording file was not created."
+        if path is None:
+            return "Nothing was recorded."
+        return "Recording saved to {}.".format(path)
+
     def toggle_recording(self):
         if self.recording is not None:
-            try:
-                self.recording.close()
-            except OSError as exc:
-                messagebox.showerror("Could not finish recording", str(exc), parent=self.root)
-                return
-            self.status.set(
-                "Recording saved to {}.".format(self.recording.output_dir)
-            )
-            self.recording = None
+            self.status.set(self._finish_recording())
             self._update_controls()
             return
 
-        parent_dir = filedialog.askdirectory(
-            parent=self.root,
-            title="Choose where to save the recording",
-            mustexist=True,
+        output_path = self._ask_save_path(
+            "Save the recording as",
+            VIDEO_EXTENSION,
+            VIDEO_TYPES,
+            "F200_{}".format(datetime.now().strftime("%Y%m%d_%H%M%S")),
         )
-        if not parent_dir:
-            return
-        folder_name = simpledialog.askstring(
-            "New recording folder",
-            "Folder name (a new folder will be created here):",
-            initialvalue="F200_{}".format(datetime.now().strftime("%Y%m%d_%H%M%S")),
-            parent=self.root,
-        )
-        if folder_name is None:
+        if output_path is None:
             return
 
         if self.mode == "idle":
@@ -693,7 +743,7 @@ class F200App:
                 return
         try:
             self.recording = RecordingWriter(
-                parent_dir,
+                output_path,
                 (self.camera.depth_intrinsics.height, self.camera.depth_intrinsics.width),
                 fps=30,
                 depth_scale=self.depth_scale,
@@ -702,12 +752,11 @@ class F200App:
                     label: setting["value"]
                     for label, setting in self.option_values.items()
                 },
-                folder_name=folder_name,
             )
-        except (KeyError, OSError, ValueError, cv2.error) as exc:
+        except (OSError, ValueError) as exc:
             messagebox.showerror("Could not start recording", str(exc), parent=self.root)
             return
-        self.status.set("Recording to {}.".format(self.recording.output_dir))
+        self.status.set("Recording {}.".format(output_path))
         self._update_controls()
 
     def _stop_all(self, complete=True):
@@ -718,14 +767,9 @@ class F200App:
             self.root.after_cancel(self.playback_after_id)
             self.playback_after_id = None
 
+        status = "Camera is off."
         if self.recording is not None:
-            try:
-                self.recording.close(complete=complete)
-            except OSError as exc:
-                messagebox.showerror(
-                    "Could not finish recording", str(exc), parent=self.root
-                )
-            self.recording = None
+            status = self._finish_recording(complete=complete)
         self._close_player()
 
         camera_error = None
@@ -749,7 +793,7 @@ class F200App:
         self.current_image = None
         self.mode = "idle"
         self.frame_status.set("")
-        self.status.set("Camera is off.")
+        self.status.set(status)
         self.image_canvas.itemconfigure(self._canvas_image, image="")
         self.image_canvas.itemconfigure(
             self._canvas_message,
@@ -768,39 +812,37 @@ class F200App:
 
     def _close_player(self):
         if self.player is not None:
-            for capture in self.player.values():
-                capture.release()
+            self.player.close()
             self.player = None
 
     def load_recording(self):
-        recording_dir = filedialog.askdirectory(
-            parent=self.root,
-            title="Select a video recording folder",
-            mustexist=True,
+        path = filedialog.askopenfilename(
+            parent=self.root, title="Select a recording", filetypes=VIDEO_TYPES
         )
-        if not recording_dir:
-            return
+        if path:
+            self._open_recording(path)
 
+    def _open_recording(self, path):
         try:
-            player, metadata = self._open_recording(Path(recording_dir))
+            player = Sequence(path)
         except (KeyError, OSError, ValueError, cv2.error) as exc:
             messagebox.showerror("Could not load recording", str(exc), parent=self.root)
             return
 
         self._stop_all(complete=True)
         self.player = player
-        self.playback_frames = metadata["frames"]
-        self.playback_times_ms = metadata["playback_times_ms"]
+        self.playback_frames = player.frame_count
+        self.playback_times_ms = self._playback_times(
+            player.timestamps_ms, player.frame_count, player.fps
+        )
         self.playback_clock_start = None
         self.playback_index = 0
         self.playback_paused = False
-        self.depth_scale = float(metadata["depth_scale_m_per_unit"])
-        self.depth_intrinsics = metadata["depth_intrinsics"]
-        self.recorded_camera_options = metadata.get("camera_options", {})
-        self.recording_dir = Path(recording_dir)
-        self.recording_files = metadata["files"]
+        self.depth_scale = player.depth_scale_m_per_unit
+        self.depth_intrinsics = player.depth_intrinsics
+        self.recorded_camera_options = player.metadata.get("camera_options", {})
         self.mode = "playback"
-        status = "Playing {}.".format(self.recording_dir)
+        status = "Playing {}.".format(player.path)
         if self.depth_intrinsics is None:
             status += " XYZ is unavailable: the recording has no calibration."
         self.status.set(status)
@@ -808,26 +850,21 @@ class F200App:
         self._playback_frame()
 
     def load_shot(self):
-        shot_dir = filedialog.askdirectory(
-            parent=self.root,
-            title="Select a Shot folder",
-            mustexist=True,
+        path = filedialog.askopenfilename(
+            parent=self.root, title="Select a shot", filetypes=SHOT_TYPES
         )
-        if not shot_dir:
-            return
+        if path:
+            self._open_shot(path)
 
+    def _open_shot(self, path):
         try:
-            shot = Frame(shot_dir)
-            frames = {
-                "RGB": shot.get_rgb(),
-                "IR": shot.get_ir(),
-                "DepthRaw": shot.get_depth_data(),
-                "Depth": shot.get_depth(),
-                "XYZ": shot.get_xyz(),
-            }
-            frames = {key: image for key, image in frames.items() if image is not None}
+            shot = Frame(path)
+            frames = self._frame_images(shot)
+            xyz = shot.get_xyz()
+            if xyz is not None:
+                frames["XYZ"] = xyz
             if not frames:
-                raise ValueError("This Shot folder does not contain any images.")
+                raise ValueError("This shot does not contain any images.")
         except (OSError, ValueError, cv2.error) as exc:
             messagebox.showerror("Could not load Shot", str(exc), parent=self.root)
             return
@@ -838,84 +875,122 @@ class F200App:
         self.depth_intrinsics = shot.depth_intrinsics
         self.recorded_camera_options = shot.metadata.get("camera_options", {})
         self.mode = "shot"
-        self.frame_status.set("Shot: {}".format(Path(shot_dir).name))
-        self.status.set("Loaded Shot from {}.".format(shot_dir))
+        self.frame_status.set("Shot: {}".format(shot.path.name))
+        self.status.set("Loaded shot from {}.".format(shot.path))
         self._reset_image_view()
         self._show_selected_image()
         self._update_controls()
 
     @staticmethod
-    def _open_recording(recording_dir):
-        metadata_path = recording_dir / "recording.json"
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        if not isinstance(metadata, dict) or not metadata.get("complete"):
-            raise ValueError("This folder does not contain a completed recording.")
-        if metadata.get("format_version") != 1:
-            raise ValueError("This recording format is not supported.")
-        intrinsics = metadata.get("depth_intrinsics")
-        frames = metadata.get("frames")
-        fps = metadata.get("fps")
-        depth_scale = metadata.get("depth_scale_m_per_unit")
-        files = metadata.get("files")
-        if not isinstance(frames, int) or frames <= 0:
-            raise ValueError("The recording contains no frames.")
-        if not isinstance(fps, (int, float)) or fps <= 0:
-            raise ValueError("The frame rate is invalid.")
-        if not isinstance(depth_scale, (int, float)) or depth_scale <= 0:
-            raise ValueError("The depth scale is invalid.")
-        if not isinstance(files, dict):
-            raise ValueError("The recording file list is missing.")
-        if not all(
-            isinstance(files.get(key), str)
-            for key in ("rgb", "infrared", "depth_preview", "depth_raw", "timestamps")
-        ):
-            raise ValueError("The recording file names are invalid.")
-        # Older recordings have no calibration; only their XYZ view is unavailable.
-        if intrinsics is not None:
-            intrinsics = validate_intrinsics(intrinsics)
-            if (intrinsics["width"], intrinsics["height"]) != (
-                metadata.get("width"),
-                metadata.get("height"),
-            ):
-                raise ValueError(
-                    "The calibration does not match the video resolution."
-                )
-        metadata["depth_intrinsics"] = intrinsics
+    def _frame_images(frame):
+        """Return the available images; XYZ is calculated only when shown."""
+        images = {
+            "RGB": frame.get_rgb(),
+            "IR": frame.get_ir(),
+            "DepthRaw": frame.get_depth_data(),
+            "Depth": frame.get_depth(),
+        }
+        return {key: image for key, image in images.items() if image is not None}
 
-        player = {}
-        recording_root = recording_dir.resolve()
-
-        def local_path(relative_path):
-            path = (recording_root / relative_path).resolve()
-            if recording_root not in path.parents:
-                raise ValueError("The recording contains an invalid file path.")
-            return path
-
+    def _ask_old_folder(self, title):
+        """Return a folder and its default converted path, or None."""
+        folder = filedialog.askdirectory(
+            parent=self.root, title=title, mustexist=True
+        )
+        if not folder:
+            return None
         try:
-            for key, file_key in (("RGB", "rgb"), ("IR", "infrared")):
-                path = local_path(files[file_key])
-                capture = cv2.VideoCapture(str(path))
-                if not capture.isOpened():
-                    capture.release()
-                    raise OSError("Could not open video {}.".format(path))
-                player[key] = capture
+            return Path(folder), converted_path(folder)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Could not open folder", str(exc), parent=self.root)
+            return None
 
-            if not local_path(files["depth_preview"]).is_file():
-                raise OSError("The recording is missing its depth preview.")
-            depth_dir = local_path(files["depth_raw"])
-            if not depth_dir.is_dir():
-                raise OSError("The raw depth folder is missing.")
-            timestamps_path = local_path(files["timestamps"])
-            if not timestamps_path.is_file():
-                raise OSError("The recording is missing timestamps.csv.")
-            metadata["playback_times_ms"] = F200App._playback_times(
-                Sequence._read_timestamps(timestamps_path), frames, fps
+    def _open_path(self, path, extension):
+        if extension == VIDEO_EXTENSION:
+            self._open_recording(path)
+        else:
+            self._open_shot(path)
+
+    def load_folder(self):
+        selection = self._ask_old_folder("Select a recording or shot folder")
+        if selection is not None:
+            folder, default = selection
+            self._open_path(folder, default.suffix)
+
+    def convert_old_folder(self):
+        selection = self._ask_old_folder("Select the folder to convert")
+        if selection is None:
+            return
+        folder, default = selection
+        types = VIDEO_TYPES if default.suffix == VIDEO_EXTENSION else SHOT_TYPES
+        destination = self._ask_save_path(
+            "Save the converted file as",
+            default.suffix,
+            types,
+            default.stem,
+            default.parent,
+        )
+        if destination is None:
+            return
+        self.status.set("Converting {}...".format(folder))
+        self.root.update_idletasks()
+        try:
+            convert_folder(folder, destination)
+        except (KeyError, OSError, ValueError, cv2.error) as exc:
+            self.status.set("The folder was not converted.")
+            messagebox.showerror("Could not convert folder", str(exc), parent=self.root)
+            return
+        self._open_path(destination, default.suffix)
+
+    def export_recording(self):
+        """Export the selected stream of the open recording in the background."""
+        if self.mode != "playback":
+            return
+        source = self.player.path
+        stream = self.image_type.get()
+        destination = self._ask_save_path(
+            "Export {} video as".format(stream),
+            ".avi",
+            (("AVI video", "*.avi"),),
+            "{}_{}".format(source.stem, stream),
+        )
+        if destination is None:
+            return
+        state = {"percent": 0, "error": None}
+
+        def export():
+            try:
+                export_video(
+                    source,
+                    destination,
+                    stream.lower(),
+                    lambda percent: state.update(percent=percent),
+                )
+            except (OSError, ValueError, cv2.error) as exc:
+                state["error"] = exc
+
+        self.exporting = True
+        self._update_controls()
+        worker = threading.Thread(target=export, daemon=True)
+        worker.start()
+        self._wait_for_export(worker, state, destination)
+
+    def _wait_for_export(self, worker, state, destination):
+        if worker.is_alive():
+            self.status.set("Exporting video: {}%".format(state["percent"]))
+            self.root.after(
+                200, lambda: self._wait_for_export(worker, state, destination)
             )
-        except (KeyError, OSError, ValueError, cv2.error):
-            for capture in player.values():
-                capture.release()
-            raise
-        return player, metadata
+            return
+        self.exporting = False
+        self._update_controls()
+        if state["error"] is not None:
+            self.status.set("The video was not exported.")
+            messagebox.showerror(
+                "Could not export video", str(state["error"]), parent=self.root
+            )
+            return
+        self.status.set("Video exported to {}.".format(destination))
 
     @staticmethod
     def _playback_times(timestamps, frames, fps):
@@ -940,44 +1015,14 @@ class F200App:
         )
         return max(1, round(due_ms - now_ms))
 
-    def _read_video_frame(self, key, frame_index):
-        capture = self.player[key]
-        # Seeking is much slower than reading the next frame in order.
-        if round(capture.get(cv2.CAP_PROP_POS_FRAMES)) != frame_index:
-            capture.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
-        success, frame = capture.read()
-        if not success or frame is None:
-            raise OSError(
-                "Could not read frame {} from the {} video.".format(frame_index, key)
-            )
-        return frame
-
     def _playback_frame(self):
         self.playback_after_id = None
         if self.mode != "playback" or self.player is None:
             return
         try:
-            rgb = self._read_video_frame("RGB", self.playback_index)
-            infrared_bgr = self._read_video_frame("IR", self.playback_index)
-            depth_path = (
-                self.recording_dir
-                / self.recording_files["depth_raw"]
-                / "frame_{:08d}.png".format(self.playback_index)
-            )
-            depth = cv2.imread(str(depth_path), cv2.IMREAD_UNCHANGED)
-            if depth is None:
-                raise OSError("Could not read raw depth: {}".format(depth_path))
-            if depth.dtype != "uint16" or depth.ndim != 2:
-                raise ValueError("Raw depth must be a single-channel uint16 image.")
-            depth_preview = colorize_depth(depth, self.depth_scale)
-
+            frame = self.player.get_frame(self.playback_index)
             first_image = self.current_frames is None
-            self.current_frames = {
-                "RGB": rgb,
-                "IR": cv2.cvtColor(infrared_bgr, cv2.COLOR_BGR2GRAY),
-                "DepthRaw": depth,
-                "Depth": depth_preview,
-            }
+            self.current_frames = self._frame_images(frame)
             if first_image:
                 self._update_controls()
             self.frame_status.set(
@@ -1183,74 +1228,46 @@ class F200App:
     def save_shot(self):
         if self.current_frames is None or self.current_image is None:
             return
-        parent_dir = filedialog.askdirectory(
-            parent=self.root,
-            title="Choose where to save the Shot folder",
-            mustexist=True,
+        # Keep the frame shown when Shot was selected while the dialog is open.
+        frames = self.current_frames
+        frame_index = self.playback_index if self.mode == "playback" else None
+        destination = self._ask_save_path(
+            "Save the shot as",
+            SHOT_EXTENSION,
+            SHOT_TYPES,
+            "Shot_{}".format(datetime.now().strftime("%Y%m%d_%H%M%S")),
         )
-        if not parent_dir:
-            return
-        folder_name = simpledialog.askstring(
-            "New Shot folder",
-            "Folder name (a new folder will be created here):",
-            initialvalue="Shot_{}".format(datetime.now().strftime("%Y%m%d_%H%M%S")),
-            parent=self.root,
-        )
-        if folder_name is None:
+        if destination is None:
             return
 
         try:
-            frames = self.current_frames
-            rgb = frames.get("RGB")
-            infrared = frames.get("IR")
             depth = frames.get("DepthRaw")
-            if rgb is None or infrared is None or depth is None:
+            if "RGB" not in frames or "IR" not in frames or depth is None:
                 raise ValueError("The displayed frame is missing a required stream.")
-            if depth.dtype.name != "uint16" or depth.ndim != 2:
-                raise ValueError("Raw depth must be a single-channel uint16 image.")
-
+            images = {"rgb": frames["RGB"], "ir": frames["IR"], "depth": depth}
             xyz = frames.get("XYZ")
-            if xyz is None and self.depth_intrinsics is not None:
+            if xyz is None and self.depth_scale and self.depth_intrinsics:
                 xyz = xyz_lab_image(depth, self.depth_scale, self.depth_intrinsics)
-                frames["XYZ"] = xyz
-
-            destination = RecordingWriter._create_output_dir(
-                Path(parent_dir), folder_name
-            )
-            images = {"rgb": rgb, "ir": infrared, "depth": depth}
             if xyz is not None:
                 images["xyz"] = xyz
-            files = {key: "{}.png".format(key) for key in images}
-            for key, image in images.items():
-                path = destination / files[key]
-                if not cv2.imwrite(str(path), image):
-                    raise OSError("OpenCV could not save {}".format(path))
 
             height, width = depth.shape
-            metadata = {
-                "format_version": 1,
-                "kind": "shot",
-                "created_at": datetime.now().astimezone().isoformat(
-                    timespec="seconds"
-                ),
-                "width": width,
-                "height": height,
-                "depth_scale_m_per_unit": self.depth_scale,
-                "depth_intrinsics": self.depth_intrinsics,
-                "camera_options": self.option_values_as_json(),
-                "frame_index": (
-                    self.playback_index if self.mode == "playback" else None
-                ),
-                "files": files,
-            }
-            (destination / "metadata.json").write_text(
-                json.dumps(metadata, indent=2, ensure_ascii=True) + "\n",
-                encoding="utf-8",
+            save_shot(
+                destination,
+                images,
+                {
+                    "created_at": datetime.now().astimezone().isoformat(
+                        timespec="seconds"
+                    ),
+                    "width": width,
+                    "height": height,
+                    "depth_scale_m_per_unit": self.depth_scale,
+                    "depth_intrinsics": self.depth_intrinsics,
+                    "camera_options": self.option_values_as_json(),
+                    "frame_index": frame_index,
+                },
             )
-        except (OSError, cv2.error) as exc:
-            messagebox.showerror("Could not save image", str(exc), parent=self.root)
-            return
-        except ValueError as exc:
+        except (OSError, ValueError, cv2.error) as exc:
             messagebox.showerror("Could not save Shot", str(exc), parent=self.root)
             return
         self.status.set("Shot saved to {}.".format(destination))

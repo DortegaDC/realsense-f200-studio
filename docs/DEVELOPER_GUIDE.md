@@ -46,7 +46,9 @@ src/f200_studio/
   driver.py          Intel driver download and installation
   _camera/           Bundled librealsense and pyrealsense
   gui.py             Tkinter desktop application
-  recording.py       Sequence and shot persistence
+  recording.py       Frame recording
+  storage.py         Single-file format for recordings and shots
+  convert.py         Conversion of 1.0 folders and AVI export
   xyz.py             XYZ/Lab visualization helpers
   __main__.py        python -m f200_studio entry point
 examples/
@@ -84,10 +86,10 @@ not camera footage. No camera is accessed while generating or displaying it.
 Fix a 1.x problem on `main`, publish it as `v1.0.1`, and merge `main` into
 `develop`. When 2.0 is ready, merge `develop` into `main` and tag it `v2.0.0`.
 
-Recordings and shots store a `format_version` in their JSON file; 1.0 writes
-version 1. If 2.0 changes how files are saved, write `format_version` 2 and keep
-the version 1 reader so existing files still open. Version 1.0 rejects recordings
-with a newer format.
+Recordings and shots store a `format_version` in their JSON file. Version 1.0 wrote
+folders with version 1; 2.0 writes single files with version 2 and still reads
+version 1. The 1.0 samples in `tests/data/v1` check this: do not regenerate them.
+If the format changes again, increase the version and keep the older readers.
 
 ## Launcher and camera components
 

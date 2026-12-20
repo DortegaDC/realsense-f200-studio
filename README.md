@@ -12,8 +12,9 @@ application is named **F200 Studio**.
 
 - View RGB, infrared, depth, and XYZ/Lab visualizations one at a time.
 - Record a camera session and replay it, including pausing and moving by frame.
-- Save the currently displayed frame as a shot containing RGB, IR, XYZ, and
-  the original uint16 depth data when available.
+- Save each recording (`.f200video`) or shot (`.f200shot`) as a single file that
+  includes the original uint16 depth data.
+- Export recordings as ordinary AVI videos, and open or convert 1.0 folders.
 - Read shots and recordings through the camera-independent `Frame` and
   `Sequence` Python API.
 - Run the included synthetic examples without F200 hardware.
@@ -47,8 +48,8 @@ python -m pip install -e .
 python -m f200_studio
 ```
 
-In the application, select **Load Video** and choose a recording folder, or
-select **Load Shot** and choose a saved shot folder. Sample data is in
+In the application, select **Load Video** to open a recording or **Load Shot** to open
+a saved frame. Sample data is in
 [`examples/data/`](examples/data/). To run the desktop application from the
 installed command instead, use `f200-studio`.
 
@@ -57,17 +58,17 @@ installed command instead, use `f200-studio`.
 ```python
 from f200_studio import Frame, Sequence
 
-frame = Frame(r"examples\data\shots\synthetic-motion-shot")
+frame = Frame(r"examples\data\synthetic-motion.f200shot")
 print(frame.has_rgb, frame.has_depth)
 rgb = frame.get_rgb()                 # OpenCV image (BGR)
 depth = frame.get_depth_data()        # NumPy uint16 depth values
 
-sequence = Sequence(r"examples\data\sequences\synthetic-motion")
+sequence = Sequence(r"examples\data\synthetic-motion.f200video")
 print(sequence.frame_count, sequence.width, sequence.height)
 ok, first_frame = sequence.read()     # Similar to cv2.VideoCapture.read()
 ```
 
-The API works with saved folders and does not import the RealSense binding.
+The API works with saved files and does not import the RealSense binding.
 See the two visual Python examples and notebooks:
 
 - [Show a single shot](examples/show_frame.py) and

@@ -1,8 +1,7 @@
 # Python API guide
 
-The public API is `f200_studio.Frame` and `f200_studio.Sequence`. It reads
-existing shot/recording folders and has no dependency on the RealSense camera
-binding.
+The public API reads shots with `Frame` and recordings with `Sequence`. It also
+provides `convert_folder` and `export_video`. It does not need a camera.
 
 ## Install
 
@@ -14,13 +13,13 @@ python -m pip install -e .
 
 ## Read a shot
 
-A `Frame` is created from the directory written by the application's **Shot**
-button:
+A `Frame` is created from the `.f200shot` file written by the application's
+**Shot** button:
 
 ```python
 from f200_studio import Frame
 
-frame = Frame(r"examples\data\shots\sample-shot")
+frame = Frame(r"examples\data\synthetic-motion.f200shot")
 print(frame.width, frame.height)
 print(frame.has_rgb, frame.has_ir, frame.has_depth, frame.has_xyz)
 
@@ -40,12 +39,12 @@ the shot metadata provides a scale.
 
 ## Read a sequence
 
-`Sequence` accepts the directory created by **REC**:
+`Sequence` opens the `.f200video` file created by **REC**:
 
 ```python
 from f200_studio import Sequence
 
-with Sequence(r"examples\data\sequences\sample-sequence") as sequence:
+with Sequence(r"examples\data\synthetic-motion.f200video") as sequence:
     print(sequence.frame_count, sequence.width, sequence.height, sequence.fps)
 
     success, frame = sequence.read()
@@ -65,6 +64,54 @@ unavailable stream behavior is documented by the API methods and properties.
 The XYZ visualization needs depth intrinsics/calibration. Older recordings
 without those values can still provide their stored RGB, IR, and depth data;
 XYZ is unavailable for those frames.
+
+`sequence.timestamps_ms` contains the capture time of each frame. Images are read
+directly from the file, without extracting it. Close the sequence, or use `with`,
+before moving or deleting the file.
+
+## Export an ordinary video
+
+```python
+from f200_studio import export_video
+
+export_video("session.f200video", "session.avi", stream="rgb")
+```
+
+`stream` can be `rgb`, `ir`, `depth`, or `xyz`.
+
+## Files from version 1.0
+
+`Frame` and `Sequence` also accept the folders written by version 1.0. To convert
+one to a single file, without changing the original folder:
+
+```python
+from f200_studio import convert_folder
+
+new_file = convert_folder(r"recordings\f200_20261113_201331")
+```
+
+`convert_folder` also recovers the `.partial` folder left by an interrupted
+recording.
+
+Changes from the 1.0 API: the `directory` attribute is now `path`, and
+`get_depth()` is always calculated from the raw depth when it is available.
+
+## File format
+
+Both file types are ordinary ZIP files. To inspect one, copy it and change the
+extension of the copy to `.zip`.
+
+| `.f200video` | Content |
+| --- | --- |
+| `recording.json` | Size, frame count, calibration, and camera options |
+| `timestamps.csv` | `frame,elapsed_ms` |
+| `rgb/00000000.jpg` | Color images (JPEG, quality 90) |
+| `ir/00000000.jpg` | Infrared images (JPEG, quality 90) |
+| `depth/00000000.png` | Original uint16 depth, lossless |
+
+A `.f200shot` contains `metadata.json` and lossless `rgb.png`, `ir.png`,
+`depth.png`, and, when calibration is available, `xyz.png`. The JSON files have
+`format_version` 2.
 
 ## Examples
 

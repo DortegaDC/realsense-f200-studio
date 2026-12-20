@@ -16,10 +16,20 @@ python -m pip install -e .
 python -m f200_studio
 ```
 
-**Load Video** opens a previously recorded sequence. Select a folder containing
-the recording metadata and frames. **Load Shot** opens a saved still shot
-folder. The sample recordings and shots under `examples/data` can be used
-without hardware.
+**Load Video** opens a recording (`.f200video`) and **Load Shot** opens a single
+saved frame (`.f200shot`). Each one is a single file. The samples under
+`examples/data` can be used without hardware.
+
+## Files
+
+`.f200video` and `.f200shot` files are ordinary ZIP files: to see what is inside,
+copy the file and change the extension of the copy to `.zip`. Version 1.0 cannot
+open them.
+
+While recording, frames are kept in a folder ending in `.partial` next to the
+chosen file. It disappears when the recording is saved. If the app or computer
+stops unexpectedly, select **Convert Folder** and choose that folder to recover the
+recorded frames.
 
 ## Camera support
 
@@ -54,13 +64,16 @@ license does not allow the driver to be republished.
 - **View**: start live camera viewing.
 - **Stop**: stop live viewing or playback.
 - **Load Video**: select and play a previously recorded sequence.
-- **Load Shot**: select and display a previously saved shot folder. Switch
+- **Load Shot**: select and display a previously saved shot. Switch
   image type to view its available RGB, IR, Depth, or XYZ image.
-- **REC**: while viewing live video, select a new folder name and record the
-  sequence there. Stop the recording with **Stop**.
-- **Shot**: save the currently displayed frame into a new shot folder. A shot
-  contains `rgb.png`, `ir.png`, `xyz.png`, and `depth.png` when those streams
-  are available. `depth.png` preserves the original uint16 depth values.
+- **REC**: choose a file name and start recording. Select **Stop REC** to finish and
+  create the `.f200video` file.
+- **Shot**: save the currently displayed frame as a `.f200shot` file. It preserves
+  the original uint16 depth values.
+- **Export Video (AVI)**: save the selected image type of the open recording as an
+  ordinary video for other programs.
+- **Open Folder** and **Convert Folder**: open the folders saved by version 1.0, or
+  convert one to a single file. The original folder is not changed.
 - **Image type**: switch among IR, RGB, Depth, and XYZ while viewing or playing.
 - **Depth**: the display automatically stretches the colors across the valid
   distances in each frame. Colors can therefore vary between frames; invalid

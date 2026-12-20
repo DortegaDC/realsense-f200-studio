@@ -1,5 +1,6 @@
 """Colors, styles, and screen scaling shared by the interface."""
 
+import tkinter as tk
 from tkinter import ttk
 
 BACKGROUND = "#101318"
@@ -14,6 +15,16 @@ ACCENT_DARK = "#147f77"
 ACCENT_HOVER = "#25c7b5"
 DANGER = "#a8384b"
 DANGER_HOVER = "#c34a5d"
+
+
+def create_menu(parent):
+    """Return an empty menu with the application colors."""
+    return tk.Menu(
+        parent, tearoff=False, borderwidth=0, font=("Segoe UI", 9),
+        background=PANEL_HIGHLIGHT, foreground=TEXT, selectcolor=TEXT,
+        activebackground=ACCENT_DARK, activeforeground="#ffffff",
+        disabledforeground=DISABLED_TEXT,
+    )
 
 
 class Theme:
@@ -53,6 +64,12 @@ class Theme:
             background=[("disabled", PANEL), ("pressed", ACCENT), ("active", BORDER)],
             foreground=[("disabled", DISABLED_TEXT), ("pressed", BACKGROUND)],
         )
+        style.configure(
+            "TMenubutton", background=PANEL_HIGHLIGHT, foreground=TEXT,
+            borderwidth=0, padding=(px(13), px(7)), font=semibold, arrowcolor=TEXT,
+            arrowsize=px(4),
+        )
+        style.map("TMenubutton", background=[("active", BORDER)])
         for name, color, hover in (
             ("Accent.TButton", ACCENT_DARK, ACCENT_HOVER),
             ("Danger.TButton", DANGER, DANGER_HOVER),

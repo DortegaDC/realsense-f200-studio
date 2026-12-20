@@ -7,6 +7,8 @@ import cv2
 import numpy as np
 
 from .camera import colorize_depth
+from .color_alignment import ColorAlignment
+from .measure import Measurement, measure_extremes, measure_point
 from .storage import (
     Container,
     check_version,
@@ -116,6 +118,8 @@ class Frame:
             self.depth_intrinsics["height"],
         ) != (self.width, self.height):
             raise ValueError("Depth calibration does not match the frame size.")
+        if self.color_alignment is not None and self.depth_intrinsics is None:
+            raise ValueError("The color calibration needs the depth calibration.")
         self.index = self.metadata.get("frame_index")
         self.timestamp_ms = self.metadata.get("timestamp_ms")
 
@@ -202,6 +206,70 @@ class Frame:
         """
         return self._images["depth_raw"]
 
+    @property
+    def can_measure(self) -> bool:
+        """Whether real distances can be calculated."""
+        return self.has_depth_data and self.depth_scale_m_per_unit is not None
+
+    def measure(self, x: int, y: int) -> Measurement | None:
+        """Return the real distance at a pixel, or ``None`` without valid depth.
+
+        Pixels are those of the infrared, depth, and XYZ images. Use
+        ``measure_color`` for a pixel of the color image.
+        """
+        if not self.can_measure:
+            return None
+        return measure_point(
+            self._images["depth_raw"], self.depth_scale_m_per_unit,
+            self.depth_intrinsics, x, y,
+        )
+
+    def measure_extremes(self) -> tuple[Measurement | None, Measurement | None]:
+        """Return the nearest and the farthest points with valid depth."""
+        if not self.can_measure:
+            return None, None
+        return measure_extremes(
+            self._images["depth_raw"], self.depth_scale_m_per_unit,
+            self.depth_intrinsics,
+        )
+
+    @property
+    def color_alignment(self) -> ColorAlignment | None:
+        """Relation between color and depth pixels, if the file includes it."""
+        data = self.metadata.get("color_alignment")
+        return None if data is None else ColorAlignment(data)
+
+    @property
+    def can_measure_color(self) -> bool:
+        """Whether points can also be measured in the color image."""
+        return (
+            self.can_measure
+            and self.depth_intrinsics is not None
+            and self.color_alignment is not None
+        )
+
+    def measure_color(self, x: int, y: int) -> Measurement | None:
+        """Return the real distance at a pixel of the color image, or ``None``.
+
+        ``x`` and ``y`` of the result are the matching pixel of the depth image.
+        """
+        if not self.can_measure_color:
+            return None
+        pixel = self.color_alignment.depth_position(
+            x, y, self._images["depth_raw"], self.depth_scale_m_per_unit,
+            self.depth_intrinsics,
+        )
+        return None if pixel is None else self.measure(*pixel)
+
+    def color_position(self, measurement: Measurement) -> tuple[int, int] | None:
+        """Return where a measured point is in the color image, if visible."""
+        if not self.can_measure_color:
+            return None
+        return self.color_alignment.color_position(
+            measurement.x, measurement.y, measurement.depth_mm / 1000.0,
+            self.depth_intrinsics,
+        )
+
     def get_xyz(self) -> np.ndarray | None:
         """Return the saved or reconstructed XYZ-to-Lab image, or ``None``."""
         image = self._images["xyz"]
@@ -269,6 +337,8 @@ class Sequence:
         ) != (self.width, self.height):
             raise ValueError("Depth calibration does not match the recording size.")
 
+        if metadata.get("color_alignment") is not None:
+            ColorAlignment(metadata["color_alignment"])  # Reject damaged data.
         metadata["depth_intrinsics"] = self.depth_intrinsics
         metadata["depth_scale_m_per_unit"] = self.depth_scale_m_per_unit
         self.metadata = metadata

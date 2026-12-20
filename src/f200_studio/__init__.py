@@ -5,9 +5,11 @@ __version__ = "2.0.0.dev0"
 
 from .api import Frame, Sequence, open_file
 from .convert import convert_folder, export_video, import_folders
+from .measure import Measurement
 
 __all__ = [
     "Frame",
+    "Measurement",
     "Sequence",
     "convert_folder",
     "export_video",

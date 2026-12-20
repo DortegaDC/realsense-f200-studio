@@ -35,6 +35,7 @@ class RecordingWriter:
         depth_intrinsics=None,
         camera_options=None,
         camera_name="Intel RealSense F200",
+        color_alignment=None,
     ):
         self.output_path = Path(output_path)
         self.frame_shape = tuple(frame_shape[:2])
@@ -43,6 +44,7 @@ class RecordingWriter:
         self.depth_intrinsics = depth_intrinsics
         self.camera_options = camera_options or {}
         self.camera_name = camera_name
+        self.color_alignment = color_alignment
         self.frames_written = 0
         self.duration_ms = 0.0
         self.created_at = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -104,6 +106,7 @@ class RecordingWriter:
             "frames": self.frames_written,
             "depth_scale_m_per_unit": self.depth_scale,
             "depth_intrinsics": self.depth_intrinsics,
+            "color_alignment": self.color_alignment,
             "camera_options": self.camera_options,
         }
         (self.work_dir / "recording.json").write_bytes(json_bytes(metadata))

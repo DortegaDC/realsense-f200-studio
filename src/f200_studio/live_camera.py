@@ -14,6 +14,7 @@ import cv2
 from .api import Frame
 from .camera import configure_legacy_realsense
 from .camera_settings import CAMERA_SETTINGS, DEPTH, SETTINGS_BY_KEY
+from .color_alignment import ColorAlignment, serialize_alignment
 from .xyz import serialize_intrinsics
 
 WIDTH, HEIGHT, FPS = 640, 480, 30
@@ -58,6 +59,7 @@ class LiveCamera:
         self.name = self._device.name
         self.depth_intrinsics = serialize_intrinsics(self._device.depth_intrinsics)
         self.depth_scale = float(self._device.depth_scale)
+        self.color_alignment = self._read_color_alignment()
         self.settings = {}  # SettingState by key.
         self.warnings = []  # (setting key, error) for the depth settings.
         self._initialize_settings()
@@ -81,6 +83,7 @@ class LiveCamera:
             raise CameraSupportError(str(exc)) from exc
         self._library = pyrealsense
         self._options = constants.rs_option
+        self._stream_ids = constants.rs_stream
         self._streams = stream
 
     def _open(self):
@@ -99,6 +102,20 @@ class LiveCamera:
             if self._service is not None:
                 self._service.stop()
             raise CameraError(str(exc)) from exc
+
+    def _read_color_alignment(self):
+        """Return the relation between both cameras, or None if unavailable."""
+        try:
+            data = serialize_alignment(
+                self._device.color_intrinsics,
+                self._device.get_device_extrinsics(
+                    self._stream_ids.RS_STREAM_DEPTH, self._stream_ids.RS_STREAM_COLOR
+                ),
+            )
+            ColorAlignment(data)
+        except (self._library.RealsenseError, ValueError):
+            return None  # Distances are still available in the other images.
+        return data
 
     def close(self):
         """Stop the camera. Both parts are released even if one fails."""
@@ -137,6 +154,7 @@ class LiveCamera:
                 "height": HEIGHT,
                 "depth_scale_m_per_unit": self.depth_scale,
                 "depth_intrinsics": self.depth_intrinsics,
+                "color_alignment": self.color_alignment,
             },
         )
 

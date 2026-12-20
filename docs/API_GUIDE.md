@@ -38,6 +38,30 @@ visualization; `get_depth_data()` returns the original uint16 depth matrix.
 Use `frame.depth_scale_m_per_unit` to convert stored depth units to meters when
 the shot metadata provides a scale.
 
+## Measure real distances
+
+```python
+point = frame.measure(320, 240)  # x, y in the infrared, depth, or XYZ image
+if point is not None:            # None: no valid depth there
+    print(point.distance_mm)     # Straight line from the camera
+    print(point.depth_mm)        # Only forward from the camera
+
+nearest, farthest = frame.measure_extremes()
+if nearest is not None:
+    print(nearest.x, nearest.y, nearest.distance_mm)
+```
+
+The color image comes from another camera, so its pixels are different:
+
+```python
+point = frame.measure_color(300, 200)    # x, y in the color image
+position = frame.color_position(nearest)  # Where that point is in the color image
+```
+
+`frame.can_measure` is False when the file has no raw depth or scale.
+`frame.can_measure_color` is False when it does not include the relation between both
+cameras, as in older files.
+
 ## Read a sequence
 
 `Sequence` opens the `.f200video` file created by **Record**:

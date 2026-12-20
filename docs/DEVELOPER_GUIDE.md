@@ -48,6 +48,8 @@ src/f200_studio/
   driver.py          Intel driver download and installation
   _camera/           Bundled librealsense and pyrealsense
   gui.py             F200App: the main window and its commands
+  measure.py         Real distances and nearest and farthest points
+  color_alignment.py Relation between color and depth pixels
   player.py          Player: playback clock and position
   ui/                Widgets, dialogs, and background tasks of the window
   i18n.py            Spanish translation

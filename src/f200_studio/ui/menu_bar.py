@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..i18n import tr
 from .image_view import IMAGE_TYPES, image_type_label
-from .theme import ACCENT_DARK, DISABLED_TEXT, PANEL, PANEL_HIGHLIGHT, TEXT
+from .theme import PANEL, PANEL_HIGHLIGHT, TEXT, create_menu
 
 
 class MenuBar(tk.Frame):
@@ -22,14 +22,6 @@ class MenuBar(tk.Frame):
         self._build_camera_menu()
         self._build_help_menu()
 
-    def _create_menu(self, parent):
-        return tk.Menu(
-            parent, tearoff=False, borderwidth=0, font=("Segoe UI", 9),
-            background=PANEL_HIGHLIGHT, foreground=TEXT, selectcolor=TEXT,
-            activebackground=ACCENT_DARK, activeforeground="#ffffff",
-            disabledforeground=DISABLED_TEXT,
-        )
-
     def _add_menu(self, title, before_open=None):
         button = tk.Menubutton(
             self, text=title, underline=0, background=PANEL, foreground=TEXT,
@@ -38,7 +30,7 @@ class MenuBar(tk.Frame):
             borderwidth=0, highlightthickness=0,
         )
         button.pack(side=tk.LEFT)
-        menu = self._create_menu(button)
+        menu = create_menu(button)
         if before_open is not None:
             menu.configure(postcommand=before_open)
         button.configure(menu=menu)
@@ -60,7 +52,7 @@ class MenuBar(tk.Frame):
         app = self.app
         self._file = menu = self._add_menu(tr("File"), self._update_file_menu)
         self._add_command(menu, tr("Open..."), app.open_dialog, "Ctrl+O")
-        self._recent = self._create_menu(menu)
+        self._recent = create_menu(menu)
         menu.add_cascade(label=tr("Open recent"), menu=self._recent)
         menu.add_separator()
         self._shot_item = self._add_command(menu, tr("Take shot"), app.take_shot, "S")
@@ -107,7 +99,7 @@ class MenuBar(tk.Frame):
             command=app.update_panel_visibility,
         )
         menu.add_separator()
-        languages = self._create_menu(menu)
+        languages = create_menu(menu)
         menu.add_cascade(label=tr("Language"), menu=languages)
         for code, name in (("es", "Espa\u00f1ol"), ("en", "English")):
             languages.add_radiobutton(

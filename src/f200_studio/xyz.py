@@ -19,8 +19,11 @@ def serialize_intrinsics(intrinsics):
     }
 
 
-def validate_intrinsics(intrinsics):
-    """Validate and normalize camera intrinsics loaded from JSON."""
+def validate_intrinsics(intrinsics, models=(0, 2)):
+    """Validate and normalize camera intrinsics loaded from JSON.
+
+    ``models`` are the librealsense distortion models that can be used.
+    """
     required = ("width", "height", "ppx", "ppy", "fx", "fy", "model", "coeffs")
     if not isinstance(intrinsics, dict) or not all(
         key in intrinsics for key in required
@@ -42,7 +45,7 @@ def validate_intrinsics(intrinsics):
     values = (ppx, ppy, fx, fy, *coeffs)
     if width <= 0 or height <= 0 or not all(np.isfinite(value) for value in values):
         raise ValueError("Camera calibration contains out-of-range values.")
-    if fx <= 0 or fy <= 0 or model not in (0, 2) or len(coeffs) != 5:
+    if fx <= 0 or fy <= 0 or model not in models or len(coeffs) != 5:
         raise ValueError("Camera calibration or distortion model is invalid.")
     return {
         "width": width,
@@ -90,6 +93,28 @@ def _pixel_rays(width, height, ppx, ppy, fx, fy, model, coeffs):
     return x, y
 
 
+def _calibration(intrinsics):
+    """Return the intrinsics as the arguments of the cached functions."""
+    keys = ("width", "height", "ppx", "ppy", "fx", "fy", "model")
+    return (*(intrinsics[key] for key in keys), tuple(intrinsics["coeffs"]))
+
+
+def pixel_rays(intrinsics):
+    """Return X and Y of every pixel when its depth is 1."""
+    return _pixel_rays(*_calibration(intrinsics))
+
+
+def ray_lengths(intrinsics):
+    """Return the distance to the camera of every pixel when its depth is 1."""
+    return _ray_lengths(*_calibration(intrinsics))
+
+
+@lru_cache(maxsize=4)
+def _ray_lengths(*calibration):
+    x, y = _pixel_rays(*calibration)
+    return np.sqrt(x * x + y * y + 1.0)
+
+
 def xyz_lab_image(depth, depth_scale_m_per_unit, intrinsics):
     """Return XYZ as CIE Lab colors using fixed ranges for the F200.
 
@@ -120,10 +145,7 @@ def xyz_lab_image(depth, depth_scale_m_per_unit, intrinsics):
 
     fx, fy = intrinsics["fx"], intrinsics["fy"]
     ppx, ppy = intrinsics["ppx"], intrinsics["ppy"]
-    ray_x, ray_y = _pixel_rays(
-        width, height, ppx, ppy, fx, fy,
-        intrinsics["model"], tuple(intrinsics["coeffs"]),
-    )
+    ray_x, ray_y = pixel_rays(intrinsics)
 
     z = depth.astype(np.float32) * float(depth_scale_m_per_unit)
     x = ray_x * z

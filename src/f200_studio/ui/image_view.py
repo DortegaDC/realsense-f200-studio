@@ -28,16 +28,19 @@ class ImageView(tk.Frame):
     """Show one OpenCV image fitted to the available space.
 
     The wheel zooms at the pointer and the right button moves the image.
-    ``on_zoom(factor)`` is called when the zoom changes (1 shows it all).
+    ``on_zoom(factor)`` is called when the zoom changes (1 shows it all), and
+    ``on_click(x, y)`` with the image pixel selected with the left button.
     """
 
-    def __init__(self, master, px, on_zoom):
+    def __init__(self, master, px, on_zoom, on_click):
         # The frame is a border that turns red while recording.
         super().__init__(master, background=BACKGROUND, padx=px(4), pady=px(4))
         self.image = None
         self.zoom = 1.0
         self._px = px
         self._on_zoom = on_zoom
+        self._on_click = on_click
+        self._markers = ()
         self._pan_x = self._pan_y = 0.0
         self._pan_anchor = None
         self._photo = None
@@ -58,6 +61,7 @@ class ImageView(tk.Frame):
 
         canvas.bind("<Configure>", lambda event: self._render())
         canvas.bind("<MouseWheel>", self._on_wheel)
+        canvas.bind("<ButtonPress-1>", self._click)
         canvas.bind("<ButtonPress-3>", self._start_pan)
         canvas.bind("<B3-Motion>", self._drag_pan)
         canvas.bind("<ButtonRelease-3>", self._end_pan)
@@ -83,6 +87,11 @@ class ImageView(tk.Frame):
         self.canvas.itemconfigure(self._message_item, text=text)
         self._render()
 
+    def set_markers(self, markers):
+        """Mark points over the image: (x, y, text, color) in image pixels."""
+        self._markers = tuple(markers)
+        self._draw_markers()
+
     def set_recording(self, text):
         """Show the recording sign with this text, or hide it with ``None``."""
         self.configure(background=BACKGROUND if text is None else DANGER)
@@ -92,11 +101,14 @@ class ImageView(tk.Frame):
             self._badge.configure(text=text)
             self._badge.place(x=self._px(12), y=self._px(12))
 
-    def show_notice(self, text):
-        """Confirm something over the image for a moment."""
+    def show_notice(self, text, good=True):
+        """Show over the image, for a moment, that something was done or not."""
         if self._notice_after_id is not None:
             self.after_cancel(self._notice_after_id)
-        self._notice.configure(text="\u2713  " + text)
+        if good:
+            self._notice.configure(text="\u2713  " + text, background=ACCENT_DARK)
+        else:
+            self._notice.configure(text=text, background=DANGER)
         self._notice.place(relx=0.5, y=self._px(12), anchor=tk.N)
         self._notice_after_id = self.after(NOTICE_MS, self._hide_notice)
 
@@ -131,6 +143,7 @@ class ImageView(tk.Frame):
         center_x, center_y = canvas_width / 2, canvas_height / 2
         if self.image is None:
             self.canvas.coords(self._message_item, center_x, center_y)
+            self._draw_markers()
             return
 
         scale = self._scale()
@@ -167,6 +180,7 @@ class ImageView(tk.Frame):
             picture = Image.fromarray(cv2.cvtColor(visible, cv2.COLOR_BGR2RGB))
         self._draw(picture)
         self.canvas.coords(self._image_item, center_x, center_y)
+        self._draw_markers()
 
     def _draw(self, picture):
         """Copy the picture to the canvas, reusing the previous memory."""
@@ -178,6 +192,64 @@ class ImageView(tk.Frame):
         self._photo_format = photo_format
         self.canvas.itemconfigure(self._message_item, text="")
         self.canvas.itemconfigure(self._image_item, image=self._photo)
+
+    def _image_origin(self):
+        """Return where the top left corner of the image is in the canvas."""
+        canvas_width, canvas_height = self._canvas_size()
+        height, width = self.image.shape[:2]
+        scale = self._scale()
+        return (
+            (canvas_width - width * scale) / 2 + self._pan_x,
+            (canvas_height - height * scale) / 2 + self._pan_y,
+        )
+
+    def _draw_markers(self):
+        self.canvas.delete("marker")
+        if self.image is None or not self._markers:
+            return
+        scale = self._scale()
+        left, top = self._image_origin()
+        for x, y, text, color in self._markers:
+            self._draw_marker(
+                left + (x + 0.5) * scale, top + (y + 0.5) * scale, text, color
+            )
+
+    def _draw_marker(self, x, y, text, color):
+        """Draw a cross in a circle, with its text on the side that has room."""
+        canvas, px = self.canvas, self._px
+        radius, gap = px(9), px(3)
+        canvas.create_oval(
+            x - radius, y - radius, x + radius, y + radius, outline=color,
+            width=px(2), tags="marker",
+        )
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            canvas.create_line(
+                x + dx * gap, y + dy * gap, x + dx * px(15), y + dy * px(15),
+                fill=color, width=px(2), tags="marker",
+            )
+        label = canvas.create_text(
+            x + px(26), y, text=text, anchor=tk.W, fill="#ffffff",
+            font=("Segoe UI Semibold", 11), tags="marker",
+        )
+        if canvas.bbox(label)[2] + px(8) > canvas.winfo_width():
+            canvas.itemconfigure(label, anchor=tk.E)
+            canvas.coords(label, x - px(26), y)
+        x1, y1, x2, y2 = canvas.bbox(label)
+        box = canvas.create_rectangle(
+            x1 - px(7), y1 - px(3), x2 + px(7), y2 + px(3), fill=BACKGROUND,
+            outline=color, tags="marker",
+        )
+        canvas.tag_lower(box, label)
+
+    def _click(self, event):
+        if self.image is None:
+            return
+        left, top = self._image_origin()
+        x = int((event.x - left) // self._scale())
+        y = int((event.y - top) // self._scale())
+        height, width = self.image.shape[:2]
+        if 0 <= x < width and 0 <= y < height:
+            self._on_click(x, y)
 
     # ----- Zoom and movement -----
 

@@ -104,6 +104,22 @@ the white balance can only be changed after turning off their automatic setting.
   colors can vary between frames. Points without a valid distance are black. This
   does not change the saved depth values.
 
+### Real distances
+
+**Measure**, above the image, shows distances in millimeters over the image:
+
+- **Nearest point** (C) and **Farthest point** (L) are found again in every image,
+  so they follow the scene when the camera or the objects move.
+- Click any point of the image to measure it. Its distance is also updated. Press
+  Esc to remove it.
+
+They also work with recordings and shots. The distance is the straight line from the
+depth camera to the point. Each measurement uses the median of 5 x 5 points, and the
+nearest and farthest points ignore isolated errors and the edges of objects.
+
+The color image comes from another camera. Its points are matched with a calibration
+that older files do not include; measure those files in the other images.
+
 ### Other commands
 
 - **File > Export video (AVI)** saves the selected image type of the open recording
@@ -123,6 +139,8 @@ the white balance can only be changed after turning off their automatic setting.
 | Space | Play or pause |
 | Left, right | Previous or next frame |
 | 1 to 4 | Image type |
+| C, L | Show the nearest or the farthest point |
+| Esc | Remove the selected point |
 | F | Show the whole image |
 | P | Show or hide the left panel |
 | Ctrl+E | Export the recording as video |

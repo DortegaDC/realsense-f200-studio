@@ -59,6 +59,25 @@ SPANISH = {
     "Color": "Color",
     "Infrared": "Infrarrojo",
     "Depth": "Profundidad",
+    # Real distances
+    "Measure": "Medir",
+    "Nearest": "Más cercano",
+    "Farthest": "Más lejano",
+    "Nearest point": "Punto más cercano",
+    "Farthest point": "Punto más lejano",
+    "Show the nearest point": "Mostrar el punto más cercano",
+    "Show the farthest point": "Mostrar el punto más lejano",
+    "Remove the selected point": "Quitar el punto marcado",
+    "No depth here": "Sin datos aquí",
+    "Real distance from the camera to the nearest point, the farthest point, or "
+    "any point that you click in the image.": "Distancia real desde la cámara hasta "
+    "el punto más cercano, el más lejano o el punto de la imagen en el que hagas "
+    "clic.",
+    "This file cannot be measured in the color image. Click the point in Infrared, "
+    "Depth, or XYZ.": "En este archivo no se puede medir sobre la imagen en color. "
+    "Haz clic en el punto en Infrarrojo, Profundidad o XYZ.",
+    "This file does not include the data needed to measure.":
+        "Este archivo no incluye los datos necesarios para medir.",
     # Button explanations
     "Key {}": "Tecla {}",
     "Show the whole image (F). Use the wheel to zoom and drag with the right "

@@ -13,6 +13,7 @@ application is named **F200 Studio**.
 - View RGB, infrared, depth, and XYZ/Lab visualizations one at a time.
 - Adjust the depth and color settings of the camera, with an explanation of each.
 - Use it in Spanish or English.
+- Measure real distances: nearest, farthest, or any selected point.
 - Record a camera session and replay it, including pausing and moving by frame.
 - Save each recording (`.f200video`) or shot (`.f200shot`) as a single file that
   includes the original uint16 depth data.

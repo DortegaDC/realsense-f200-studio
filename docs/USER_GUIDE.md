@@ -92,7 +92,8 @@ without interrupting it. Shots include the original uint16 depth values.
 ### Camera settings
 
 Rest the pointer on a setting to see what it does, its range, and its initial
-value. Select **Color image** to see the settings of the color camera. **Restore
+value. **Color image** contains the settings of the color camera. It opens by itself in
+**Color** and in **3D** with those colors, and you can open it in any other image. **Restore
 default settings** returns all of them to their initial values. The exposure and
 the white balance can only be changed after turning off their automatic setting.
 

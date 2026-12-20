@@ -105,6 +105,7 @@ class CameraPanel(ttk.Frame):
         self._settings = {}  # SettingState by key while the camera is on.
         self._pending = {}  # Scheduled changes by key.
         self._color_open = False
+        self._update_color_section = None  # Function, while the section exists.
 
         top = ttk.Frame(self, padding=(px(12), px(12), px(12), px(6)))
         top.pack(fill=tk.X)
@@ -146,6 +147,12 @@ class CameraPanel(ttk.Frame):
         self._show_camera_off()
         self._add_message(tr("Start the camera to see and change its settings."))
 
+    def open_color_section(self):
+        """Show the settings of the color image, which start closed."""
+        self._color_open = True
+        if self._update_color_section is not None:
+            self._update_color_section()
+
     def _show_camera_off(self):
         self._clear()
         self._toggle_button.configure(text=tr("Start camera"), style="Accent.TButton")
@@ -157,6 +164,7 @@ class CameraPanel(ttk.Frame):
             child.destroy()
         self._controls = {}
         self._settings = {}
+        self._update_color_section = None
 
     def _add_message(self, text):
         ttk.Label(
@@ -200,6 +208,7 @@ class CameraPanel(ttk.Frame):
             update()
 
         heading.configure(command=toggle)
+        self._update_color_section = update
         update()
         return rows
 

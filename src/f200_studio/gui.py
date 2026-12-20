@@ -87,6 +87,7 @@ class F200App:
         self.preparing_driver = False
         self.importing = False
         self.exporting = False
+        self._uses_color_camera = False  # Whether the view shows its colors.
         self._cloud_is_reduced = False  # Shown with fewer points while it moves.
         self._live_after_id = None
         self._last_draw_s = 0.0
@@ -386,9 +387,12 @@ class F200App:
         self.view_options.update_state(
             key, colorings, can_measure=frame is None or self._can_mark_image()
         )
-        in_colors = key == "Depth" or (
-            key == "3D" and self.cloud_choice.usable(colorings) == "distance"
-        )
+        coloring = self.cloud_choice.usable(colorings) if key == "3D" else None
+        uses_color_camera = key == "RGB" or coloring == "image"
+        if uses_color_camera and not self._uses_color_camera:
+            self.panel.open_color_section()
+        self._uses_color_camera = uses_color_camera
+        in_colors = key == "Depth" or coloring == "distance"
         self.view.set_scale(
             self.depth_view.range_of(
                 frame.get_depth_data(), frame.depth_scale_m_per_unit

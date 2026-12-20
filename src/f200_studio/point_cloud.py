@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .depth_view import DepthView, contour_lines, smooth_depth
+from .depth_view import WINDOW, DepthView, contour_lines, smooth_depth
 from .xyz import pixel_rays
 
 PLAIN, IMAGE, INFRARED, DISTANCE = "plain", "image", "infrared", "distance"
@@ -63,15 +63,14 @@ def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
     if coloring not in available_colorings(frame):
         raise ValueError("This frame cannot be shown in 3D with those colors.")
     view = view or DepthView()
-    raw = frame.get_depth_data()
     scale = frame.depth_scale_m_per_unit
     intrinsics = frame.depth_intrinsics or typical_intrinsics(frame.width, frame.height)
     ray_x, ray_y = (ray[::step, ::step] for ray in pixel_rays(intrinsics))
-    depth = raw[::step, ::step]
+    depth = frame.get_depth_data()[::step, ::step]
 
     shown = depth > 0
     outside = view.outside(depth, scale)
-    if outside is not None and view.hide_outside:
+    if view.hide_outside:
         shown &= ~outside
     rows, columns = np.nonzero(shown)
     z = depth[rows, columns] * np.float32(scale * 1000.0)
@@ -87,13 +86,11 @@ def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
         colors = view.colorize(depth, scale, contours=False)[rows, columns]
 
     # The distance coloring already shows in gray what is outside.
-    if outside is not None and not view.hide_outside and coloring != DISTANCE:
+    if view.mode == WINDOW and coloring != DISTANCE:
         colors[outside[rows, columns]] //= 3
     if view.contours:
-        limits = view.range_of(raw, scale)
-        if limits is not None:
-            lines = contour_lines(depth, scale, limits.contour_step_mm)
-            colors[lines[rows, columns]] //= 4
+        lines = contour_lines(depth, scale, view.range.contour_step_mm)
+        colors[lines[rows, columns]] //= 4
 
     return PointCloud(
         points=np.column_stack([x * z, y * z, z]).astype(np.float32),

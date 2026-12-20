@@ -76,11 +76,6 @@ SPANISH = {
     "Side": "Lado",
     "Top": "Arriba",
     "Distances": "Distancias",
-    "Automatic": "Automática",
-    "The colors cover all the distances of each image, from the nearest to the "
-    "farthest.":
-        "Los colores abarcan todas las distancias de cada imagen, de la más cercana "
-        "a la más lejana.",
     "Window": "Ventana",
     "All the colors are used around one distance, to see small differences. Click "
     "an object to look at its distance.":

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-AUTO, WINDOW, FIXED = "auto", "window", "fixed"
+WINDOW, FIXED = "window", "fixed"
 # Working range of the F200, used by the fixed scale.
 FIXED_RANGE_MM = (200.0, 1200.0)
 CONTOUR_STEPS_MM = (1, 2, 5, 10, 20, 50, 100, 200)
@@ -32,37 +32,28 @@ class DepthView:
 
     ``mode`` selects the distances that receive the colors:
 
-    - ``"auto"``: all the distances of each image. The same distance can change
-      color from one image to the next.
+    - ``"fixed"``: always the working range of the camera, to compare images.
     - ``"window"``: only ``width_mm`` millimeters around ``center_mm``, to see small
       differences at that distance.
-    - ``"fixed"``: always the working range of the camera, to compare images.
 
     Distances outside a window or the fixed range are gray, or disappear with
     ``hide_outside``. ``contours`` adds lines of equal distance, like a map.
     """
 
-    mode: str = AUTO
+    mode: str = FIXED
     center_mm: float = 500.0
     width_mm: float = 100.0
     contours: bool = False
     hide_outside: bool = False
 
-    def range_of(self, depth, depth_scale):
-        """Return the ``DepthRange`` for a raw image, or None without any depth."""
+    @property
+    def range(self):
+        """The ``DepthRange`` that receives the colors."""
         if self.mode == WINDOW:
             near = max(0.0, self.center_mm - self.width_mm / 2)
             far = self.center_mm + self.width_mm / 2
-        elif self.mode == FIXED:
-            near, far = FIXED_RANGE_MM
         else:
-            # A quarter of the points is enough to know the range.
-            sample = depth[::2, ::2]
-            sample = sample[sample > 0]
-            if not sample.size:
-                return None
-            limits = np.percentile(sample, (2, 98)) * depth_scale * 1000.0
-            near, far = float(limits[0]), float(limits[1])
+            near, far = FIXED_RANGE_MM
         return DepthRange(near, far, self._contour_step(far - near))
 
     def _contour_step(self, span_mm):
@@ -74,10 +65,8 @@ class DepthView:
         )
 
     def outside(self, depth, depth_scale):
-        """Return which points are outside the range, or None in automatic mode."""
-        if self.mode == AUTO:
-            return None
-        limits = self.range_of(depth, depth_scale)
+        """Return which points are outside the range."""
+        limits = self.range
         units_per_mm = 1.0 / (depth_scale * 1000.0)
         return (depth < limits.near_mm * units_per_mm) | (
             depth > limits.far_mm * units_per_mm
@@ -85,9 +74,7 @@ class DepthView:
 
     def colorize(self, depth, depth_scale, contours=True):
         """Return raw uint16 depth as a BGR image; points without depth are black."""
-        limits = self.range_of(depth, depth_scale)
-        if limits is None:
-            return np.zeros((*depth.shape, 3), np.uint8)
+        limits = self.range
         image = self._color_table(limits, depth_scale)[depth]
         if contours and limits.contour_step_mm is not None:
             lines = contour_lines(depth, depth_scale, limits.contour_step_mm)
@@ -103,14 +90,13 @@ class DepthView:
         span = max(limits.far_mm - limits.near_mm, 1e-6)
         position = np.clip((distance - limits.near_mm) * (255.0 / span), 0, 255)
         table = PALETTE[position.astype(np.uint8)]
-        if self.mode != AUTO:
-            outside = (distance < limits.near_mm) | (distance > limits.far_mm)
-            if self.hide_outside:
-                table[outside] = 0
-            else:
-                # Near is lighter, so the shapes can still be recognized.
-                gray = np.interp(distance[outside], FIXED_RANGE_MM, (110, 45))
-                table[outside] = gray.astype(np.uint8)[:, None]
+        outside = (distance < limits.near_mm) | (distance > limits.far_mm)
+        if self.hide_outside:
+            table[outside] = 0
+        else:
+            # Near is lighter, so the shapes can still be recognized.
+            gray = np.interp(distance[outside], FIXED_RANGE_MM, (110, 45))
+            table[outside] = gray.astype(np.uint8)[:, None]
         table[0] = 0
         return table
 

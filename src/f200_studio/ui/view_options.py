@@ -4,7 +4,7 @@ import tkinter as tk
 from dataclasses import dataclass
 from tkinter import ttk
 
-from ..depth_view import AUTO, FIXED, WINDOW
+from ..depth_view import FIXED, WINDOW
 from ..i18n import tr
 from ..point_cloud import DISTANCE, IMAGE, INFRARED, PLAIN
 from .widgets import Slider, Tooltip
@@ -180,10 +180,10 @@ class ViewOptions(ttk.Frame):
         self._add_title(row, tr("Distances"))
         for value, label, explanation in (
             (
-                AUTO, tr("Automatic"),
+                FIXED, tr("Fixed scale"),
                 tr(
-                    "The colors cover all the distances of each image, from the "
-                    "nearest to the farthest."
+                    "The same distance always has the same color, from 200 to 1200 "
+                    "mm. Use it to compare images."
                 ),
             ),
             (
@@ -191,13 +191,6 @@ class ViewOptions(ttk.Frame):
                 tr(
                     "All the colors are used around one distance, to see small "
                     "differences. Click an object to look at its distance."
-                ),
-            ),
-            (
-                FIXED, tr("Fixed scale"),
-                tr(
-                    "The same distance always has the same color, from 200 to 1200 "
-                    "mm. Use it to compare images."
                 ),
             ),
         ):
@@ -213,7 +206,7 @@ class ViewOptions(ttk.Frame):
             [contours],
             tr("Lines that join the points at the same distance, like on a map."),
         )
-        self._hide_button = hide = ttk.Checkbutton(
+        hide = ttk.Checkbutton(
             row, text=tr("Hide the rest"), variable=self._hide_outside,
             command=self._change_marks,
         )
@@ -277,9 +270,6 @@ class ViewOptions(ttk.Frame):
             row.pack_forget()
             if shown:
                 row.pack(fill=tk.X)
-        # In automatic mode there is nothing outside.
-        automatic = self._view.mode == AUTO
-        self._hide_button.state(["disabled" if automatic else "!disabled"])
 
     def center_window(self, distance_mm):
         """Move the window to a distance and return whether it is being used."""

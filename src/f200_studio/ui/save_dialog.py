@@ -1,7 +1,9 @@
-"""Dialog shown after taking a shot or recording: name it or discard it."""
+"""Dialog shown after taking a shot or recording: save it or discard it."""
 
+import tempfile
 import tkinter as tk
-from tkinter import messagebox, ttk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
@@ -20,8 +22,20 @@ def name_error(name, folder, extension):
     return None
 
 
+def can_write(folder):
+    """Return whether files can be created in a folder."""
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
 class SaveDialog(tk.Toplevel):
-    """Ask for a name. ``path`` is the chosen file, or None if discarded."""
+    """Ask for a name and a folder.
+
+    ``path`` is the chosen file, or None if discarded.
+    """
 
     def __init__(
         self, parent, title, name, folder, extension,
@@ -32,7 +46,7 @@ class SaveDialog(tk.Toplevel):
         self.title(title)
         self.transient(parent)
         self.resizable(False, False)
-        self.folder = folder
+        self.folder = Path(folder)
         self.extension = extension
         self.confirm_discard = confirm_discard
         self.path = None
@@ -53,7 +67,16 @@ class SaveDialog(tk.Toplevel):
             background=PANEL_HIGHLIGHT, foreground=TEXT, insertbackground=TEXT,
             relief=tk.FLAT, highlightthickness=1, highlightbackground=BORDER,
         )
-        self.entry.pack(fill=tk.X, ipady=px(5), pady=(px(4), 0))
+        self.entry.pack(fill=tk.X, ipady=px(5), pady=(px(4), px(12)))
+        ttk.Label(body, text=tr("Folder:"), style="Muted.TLabel").pack(anchor=tk.W)
+        place = ttk.Frame(body)
+        place.pack(fill=tk.X, pady=(px(4), 0))
+        ttk.Button(
+            place, text=tr("Change..."), style="Option.TButton",
+            command=self.choose_folder,
+        ).pack(side=tk.RIGHT, anchor=tk.N, padx=(px(10), 0))
+        self.folder_label = ttk.Label(place, text=self.folder, wraplength=px(290))
+        self.folder_label.pack(side=tk.LEFT, anchor=tk.W)
         self.error = ttk.Label(body, foreground="#ff7b8d", wraplength=px(360))
         self.error.pack(anchor=tk.W, pady=(px(4), px(8)))
         buttons = ttk.Frame(body)
@@ -78,11 +101,24 @@ class SaveDialog(tk.Toplevel):
         self.entry.focus_force()
         self.entry.select_range(0, tk.END)
 
+    def choose_folder(self):
+        folder = filedialog.askdirectory(
+            parent=self, title=tr("Select where to save it"),
+            initialdir=str(self.folder), mustexist=True,
+        )
+        if folder:
+            self.folder = Path(folder)
+            self.folder_label.configure(text=self.folder)
+            self.error.configure(text="")
+        self.entry.focus_set()
+
     def save(self):
         name = self.name.get().strip()
         if name.lower().endswith(self.extension):
             name = name[: -len(self.extension)].rstrip()
         error = name_error(name, self.folder, self.extension)
+        if not error and not can_write(self.folder):
+            error = tr("Files cannot be saved in that folder. Select another one.")
         if error:
             self.error.configure(text=error)
             self.entry.focus_set()

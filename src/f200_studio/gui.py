@@ -526,7 +526,7 @@ class F200App:
             self._finish_recording(recording, complete)
 
     def open_dialog(self):
-        options = {"initialdir": str(RECORDINGS_DIR)} if RECORDINGS_DIR.is_dir() else {}
+        options = {"initialdir": str(self.save_folder)}
         both = "*{} *{}".format(VIDEO_EXTENSION, SHOT_EXTENSION)
         path = filedialog.askopenfilename(
             parent=self.root,
@@ -885,18 +885,37 @@ class F200App:
                 image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             image = Image.fromarray(image)
         self.save_dialog = SaveDialog(
-            self.root, title, self._default_name(prefix), RECORDINGS_DIR, extension,
+            self.root, title, self._default_name(prefix), self.save_folder, extension,
             image=image, px=self.px, **options,
         )
         self.root.wait_window(self.save_dialog)
         path, self.save_dialog = self.save_dialog.path, None
+        if path is not None:
+            self._remember_folder(path.parent)
         return path
 
-    def show_files(self):
-        """Open the recordings folder in File Explorer."""
+    @property
+    def save_folder(self):
+        """The last folder used to save, while it exists, or the app's own one."""
+        chosen = self.preferences.save_folder
+        if chosen and Path(chosen).is_dir():
+            return Path(chosen)
         try:
             RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
-            os.startfile(str(RECORDINGS_DIR))
+        except OSError:
+            pass  # The dialog then asks for another folder.
+        return RECORDINGS_DIR
+
+    def _remember_folder(self, folder):
+        # The app's own folder is not stored, because the app can be moved.
+        own = folder.resolve() == RECORDINGS_DIR.resolve()
+        self.preferences.save_folder = "" if own else str(folder)
+        self.preferences.save()
+
+    def show_files(self):
+        """Open the folder where files are saved in File Explorer."""
+        try:
+            os.startfile(str(self.save_folder))
         except OSError as exc:
             self._show_error(tr("Could not open the folder"), exc)
 

@@ -21,15 +21,16 @@ its driver. The samples under `examples/data` can be used to try it.
 
 ## Files
 
-Recordings, shots, and imported files are saved in the `recordings` folder inside
-the app's folder, so they move with it. **When you replace the app with a newer
-download, copy that folder to the new one.**
+Recordings and shots are saved in the `recordings` folder inside the app's folder,
+unless you select another one when you save them. Files in `recordings` move with the
+app. **When you replace the app with a newer download, copy that folder to the new
+one.** Imported files are always saved there.
 
 `.f200video` and `.f200shot` files are ordinary ZIP files: to see what is inside,
 copy the file and change the extension of the copy to `.zip`. Version 1.0 cannot
 open them.
 
-While recording, frames are kept there in a folder ending in `.partial`. It disappears when the recording is saved. If the app or computer
+While recording, frames are kept in `recordings`, in a folder ending in `.partial`. It disappears when the recording is saved. If the app or computer
 stops unexpectedly, select **File > Import version 1.0 folders** and choose that
 folder to recover the recorded frames.
 
@@ -84,6 +85,8 @@ the version of F200 Studio that created the file.
 2. Select **Record**. Recording starts at once: the image gets a red border and a
    sign with the elapsed time.
 3. Select **Stop recording**, and then enter a name or select **Discard**.
+
+**Change** selects another folder. The app proposes the same one the next time.
 
 **Take shot** keeps the image shown at that moment, and then asks for a name or
 **Discard**. It also works with a recording, playing or paused, and while recording
@@ -169,7 +172,7 @@ that older files do not include; measure those files in the other images.
 - **File > Import version 1.0 folders** converts a recording or shot folder from
   version 1.0, or every one inside a folder. The originals are not changed, and
   importing them again does not create duplicates.
-- **File > Show my files** opens the `recordings` folder.
+- **File > Show my files** opens the folder where files are being saved.
 
 ### Keyboard
 

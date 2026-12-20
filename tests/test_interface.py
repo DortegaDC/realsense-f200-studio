@@ -9,7 +9,7 @@ from f200_studio import Frame, Sequence, __version__, i18n, open_file
 from f200_studio.camera_settings import CAMERA_SETTINGS
 from f200_studio.preferences import Preferences
 from f200_studio.recording import RecordingWriter
-from f200_studio.ui.save_dialog import name_error
+from f200_studio.ui.save_dialog import can_write, name_error
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,17 +87,36 @@ def test_preferences_survive_restart_and_damage(tmp_path):
     preferences = Preferences(path)
     assert preferences.language == "es"
     preferences.language = "en"
+    preferences.save_folder = "D:/Scans"
     for number in range(10):
         preferences.add_recent(tmp_path / str(number))
     preferences.add_recent(tmp_path / "other" / ".." / "5")
 
     loaded = Preferences(path)
-    assert loaded.language == "en"
+    assert loaded.language == "en" and loaded.save_folder == "D:/Scans"
     names = [Path(recent).name for recent in loaded.recent]
     assert names == ["5", "9", "8", "7", "6", "4", "3", "2"]
 
     path.write_text("[damaged", encoding="utf-8")
     assert Preferences(path).recent == []
+
+
+def test_the_last_folder_is_used_again(tmp_path, monkeypatch):
+    from f200_studio import gui
+
+    own, other = tmp_path / "app" / "recordings", tmp_path / "other"
+    other.mkdir()
+    monkeypatch.setattr(gui, "RECORDINGS_DIR", own)
+    app = gui.F200App.__new__(gui.F200App)  # The window is not needed.
+    app.preferences = Preferences(tmp_path / "settings.json")
+    assert app.save_folder == own and can_write(own)
+
+    app._remember_folder(other)
+    assert app.save_folder == other
+    other.rmdir()  # For example, a USB drive that was removed.
+    assert app.save_folder == own and not can_write(other)
+    app._remember_folder(own)
+    assert app.preferences.save_folder == ""
 
 
 def test_files_can_be_used_without_driver_or_camera(tmp_path, monkeypatch):

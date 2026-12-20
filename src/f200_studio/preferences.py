@@ -1,4 +1,4 @@
-"""Remember the language, recent files, and layout between sessions."""
+"""Remember the language, files, folder, and layout between sessions."""
 
 import json
 from pathlib import Path
@@ -15,6 +15,7 @@ class Preferences:
         self.language = "es"
         self.show_panel = True
         self.recent = []
+        self.save_folder = ""  # Empty: the recordings folder of the app.
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -24,6 +25,8 @@ class Preferences:
         if data.get("language") in ("es", "en"):
             self.language = data["language"]
         self.show_panel = data.get("show_panel") is not False
+        if isinstance(data.get("save_folder"), str):
+            self.save_folder = data["save_folder"]
         recent = data.get("recent")
         if isinstance(recent, list):
             self.recent = [p for p in recent if isinstance(p, str)][:MAX_RECENT]
@@ -38,6 +41,7 @@ class Preferences:
             "language": self.language,
             "show_panel": self.show_panel,
             "recent": self.recent,
+            "save_folder": self.save_folder,
         }
         try:
             self.path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")

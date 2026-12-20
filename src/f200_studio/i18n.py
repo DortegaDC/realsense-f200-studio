@@ -180,6 +180,11 @@ SPANISH = {
         "Iniciar cámara.",
     # Files
     "Name:": "Nombre:",
+    "Folder:": "Carpeta:",
+    "Change...": "Cambiar...",
+    "Select where to save it": "Elige dónde guardarlo",
+    "Files cannot be saved in that folder. Select another one.":
+        "No se puede guardar en esa carpeta. Elige otra.",
     'Enter a name without any of these: < > : " / \\ | ? *':
         'Escribe un nombre sin estos caracteres: < > : " / \\ | ? *',
     "Enter a shorter name (up to 80 characters).":

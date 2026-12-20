@@ -49,6 +49,8 @@ src/f200_studio/
   _camera/           Bundled librealsense and pyrealsense
   gui.py             F200App: the main window and its commands
   measure.py         Real distances and nearest and farthest points
+  depth_view.py      DepthView: distances, colors, and contour lines
+  point_cloud.py     3D points of a frame and their colors
   color_alignment.py Relation between color and depth pixels
   player.py          Player: playback clock and position
   ui/                Widgets, dialogs, and background tasks of the window
@@ -84,6 +86,12 @@ excluded by `.gitignore`; generated synthetic sample data under
   `close_source` always returns to `IDLE` before something else is opened.
 - The classes in `ui` do not change the camera or files: they call the functions
   that `F200App` gives them. `BackgroundTask` runs slow work in a thread.
+- `ImageView` handles the mouse and draws marks. `ui/scenes.py` calculates the image:
+  `FlatScene` for pictures and `CloudScene` for 3D. They do not use Tk, so tests can
+  check them without a window. Add another kind of view as a new scene.
+- `DepthView` is shared by the depth image, the point cloud, and `ViewOptions`.
+- While recording, the window skips drawing an image after a slow one, so that no
+  image is lost (`_must_skip_drawing`).
 - `LiveCamera` loads the camera library when it is created. Nothing else may
   import it, because the app must work without the driver and the camera.
 

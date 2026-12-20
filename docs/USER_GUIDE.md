@@ -65,7 +65,7 @@ guide uses the English names.
 | --- | --- |
 | Menus | Files, image and language options, camera, and help |
 | Left panel | **Start camera** and the camera settings. Hide it with **P** |
-| Above the image | Image type: Color, Infrared, Depth, or XYZ |
+| Above the image | Image type: Color, Infrared, Depth, XYZ, or 3D, and its options |
 | Below the image | Recording controls for the camera, or the timeline of a recording |
 
 ### View files
@@ -100,9 +100,48 @@ the white balance can only be changed after turning off their automatic setting.
 
 - The mouse wheel zooms at the pointer. Drag with the right button to move the
   image. **Fit** shows all of it again.
-- **Depth** stretches its colors across the valid distances of each frame, so
-  colors can vary between frames. Points without a valid distance are black. This
-  does not change the saved depth values.
+
+### Depth
+
+Colors go from blue (near) to red (far), and the scale at the right shows their
+distances. Points without a valid distance are black. Above the image, select which
+distances receive the colors:
+
+| Option | Use |
+| --- | --- |
+| **Automatic** | See the whole scene. The colors adapt to each image, so the same distance can change color |
+| **Window** | See small differences around one distance. Click an object or move **Distance**, and reduce **Width** to see more detail |
+| **Fixed scale** | Compare images: each distance from 200 to 1200 mm always has the same color |
+
+- **Contour lines** joins the points at the same distance, like on a map.
+- **Hide the rest** removes what is outside the window or the fixed scale. Otherwise,
+  it is gray.
+
+These options only change what is shown, never the saved depth values. The scale uses
+the distance forward from the camera; **Measure** shows the straight line to the
+point, which is longer away from the center of the image.
+
+### 3D
+
+**3D** shows every depth point in its real position.
+
+| Mouse | Action |
+| --- | --- |
+| Drag with the left button | Turn |
+| Drag with the right or middle button | Move |
+| Wheel | Zoom at the pointer |
+| Click | Measure that point |
+
+**Front**, **Side**, and **Top** show the visible points from there, centered, and
+**Fit** returns to the start. You can turn and zoom live, while playing, in pause, or with a shot. While the
+image moves, it uses a quarter of the points to be fast.
+
+Points can have no color (light and shadow), the color of the color camera, the
+infrared brightness, or colors by distance. The options of **Depth** also work here:
+for example, **Window** with **Hide the rest** keeps only one object.
+
+Files from version 1.0 do not include the calibration. Their 3D shape is approximate,
+and they cannot use the color camera.
 
 ### Real distances
 
@@ -123,7 +162,8 @@ that older files do not include; measure those files in the other images.
 ### Other commands
 
 - **File > Export video (AVI)** saves the selected image type of the open recording
-  as an ordinary video for other programs.
+  as an ordinary video for other programs. Depth uses the selected options. The 3D
+  view cannot be exported.
 - **File > Import version 1.0 folders** converts a recording or shot folder from
   version 1.0, or every one inside a folder. The originals are not changed, and
   importing them again does not create duplicates.
@@ -138,7 +178,7 @@ that older files do not include; measure those files in the other images.
 | S | Take a shot |
 | Space | Play or pause |
 | Left, right | Previous or next frame |
-| 1 to 4 | Image type |
+| 1 to 5 | Image type |
 | C, L | Show the nearest or the farthest point |
 | Esc | Remove the selected point |
 | F | Show the whole image |

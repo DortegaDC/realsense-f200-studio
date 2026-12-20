@@ -39,7 +39,7 @@ class ColorAlignment:
             raise ValueError("The color calibration is invalid.")
         self._intrinsics = validate_intrinsics(intrinsics, models=(0, 1))
 
-    def _project(self, ray_x, ray_y, depth_m):
+    def project(self, ray_x, ray_y, depth_m):
         """Return the color pixel (x, y) of points given by direction and depth.
 
         This matches rs_transform_point_to_point and rs_project_point_to_pixel.
@@ -63,7 +63,7 @@ class ColorAlignment:
     def color_position(self, x, y, depth_m, depth_intrinsics):
         """Return the color pixel of a depth pixel, or None outside the image."""
         ray_x, ray_y = pixel_rays(depth_intrinsics)
-        color_x, color_y = self._project(ray_x[y, x], ray_y[y, x], depth_m)
+        color_x, color_y = self.project(ray_x[y, x], ray_y[y, x], depth_m)
         color_x, color_y = round(float(color_x)), round(float(color_y))
         if (
             0 <= color_x < self._intrinsics["width"]
@@ -79,7 +79,7 @@ class ColorAlignment:
         if not rows.size:
             return None
         depth_m = depth[rows, columns] * float(depth_scale)
-        x, y = self._project(ray_x[rows, columns], ray_y[rows, columns], depth_m)
+        x, y = self.project(ray_x[rows, columns], ray_y[rows, columns], depth_m)
         separation = (x - color_x) ** 2 + (y - color_y) ** 2
         close = np.nonzero(separation <= SEARCH_RADIUS**2)[0]
         if not close.size:

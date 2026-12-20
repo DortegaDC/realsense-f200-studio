@@ -11,6 +11,7 @@ import sys
 import time
 import tkinter as tk
 from collections import deque
+from dataclasses import replace
 from datetime import datetime
 from enum import Enum, auto
 from pathlib import Path
@@ -26,6 +27,7 @@ from .convert import export_video, import_folders
 from .driver import is_driver_installed, launch_installer, prepare_installer
 from .i18n import tr, tr_error
 from .live_camera import FPS, HEIGHT, WIDTH, CameraError, CameraSupportError, LiveCamera
+from .depth_view import DepthView
 from .measure import DistanceTracker
 from .player import Player
 from .preferences import Preferences
@@ -38,6 +40,7 @@ from .ui.image_view import IMAGE_TYPES, ImageView, image_type_label
 from .ui.menu_bar import MenuBar
 from .ui.save_dialog import SaveDialog
 from .ui.theme import BACKGROUND, Theme, create_menu
+from .ui.view_options import CloudChoice, ViewOptions
 from .ui.widgets import Tooltip
 
 # Recordings stay with the app, so its folder can be moved as a whole.
@@ -45,6 +48,8 @@ RECORDINGS_DIR = Path(__file__).resolve().parents[2] / "recordings"
 # For example, "F200 Studio 2.0".
 APP_TITLE = "F200 Studio {}".format(".".join(__version__.split(".")[:2]))
 
+# Time to draw one image without delaying the recording of the next one.
+MAX_DRAW_S = 0.012
 MARKER_COLORS = {"nearest": "#ff9f43", "farthest": "#4aa8ff", "point": "#5be37d"}
 
 
@@ -82,13 +87,19 @@ class F200App:
         self.preparing_driver = False
         self.importing = False
         self.exporting = False
+        self._cloud_is_reduced = False  # Shown with fewer points while it moves.
         self._live_after_id = None
+        self._last_draw_s = 0.0
         self._live_times = deque(maxlen=31)  # To calculate the frames per second.
 
         # Real distances shown over the image.
         self.distances = DistanceTracker()
         self.nearest_visible = tk.BooleanVar()
         self.farthest_visible = tk.BooleanVar()
+
+        # How depth and the point cloud are shown.
+        self.depth_view = DepthView()
+        self.cloud_choice = CloudChoice()
 
         # Choices shared by several widgets.
         self.image_type = tk.StringVar(value=IMAGE_TYPES[0])
@@ -129,6 +140,11 @@ class F200App:
         self.workspace = workspace = ttk.Frame(body, style="Back.TFrame")
         workspace.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
         self._build_image_tabs(workspace)
+        self.view_options = ViewOptions(
+            workspace, px, self.depth_view, self.cloud_choice,
+            on_change=self.show_selected_image,
+            on_look=lambda name: self.view.look_from(name),
+        )
         self.bar_area = ttk.Frame(workspace, style="Back.TFrame")
         self.bar_area.pack(side=tk.BOTTOM, fill=tk.X)
         self.live_bar = LiveBar(
@@ -165,8 +181,8 @@ class F200App:
         Tooltip(
             [fit],
             tr(
-                "Show the whole image (F). Use the wheel to zoom and drag with the "
-                "right button to move."
+                "Show everything again (F). Use the wheel to zoom and drag with the "
+                "right button to move. In 3D, drag with the left button to turn."
             ),
         )
         measure = ttk.Menubutton(tabs, text=tr("Measure"))
@@ -226,6 +242,8 @@ class F200App:
         self._update_live_status()
         if self.player is not None:
             self.playback_bar.update_state(self.player)
+            if self.player.paused and self._cloud_is_reduced:
+                self.show_selected_image()  # Now with every point.
         title = APP_TITLE
         if recording:
             title = "\u25cf {} - {}".format(tr("RECORDING"), title)
@@ -310,7 +328,7 @@ class F200App:
             ("S", tr("Take a shot")),
             (tr("Space"), tr("Play or pause")),
             ("\u2190  \u2192", tr("Previous or next frame")),
-            ("1 - 4", tr("Change the image type")),
+            ("1 - 5", tr("Change the image type")),
             ("C", tr("Show the nearest point")),
             ("L", tr("Show the farthest point")),
             ("Esc", tr("Remove the selected point")),
@@ -351,17 +369,22 @@ class F200App:
 
     def show_selected_image(self):
         """Show the selected image type of the current frame."""
+        self._cloud_is_reduced = False
+        key = self.image_type.get()
+        self._show_view_options(key)
         if self.frame is None:
             self.view.show_message(
                 tr("Start the camera or open a recording or shot (Ctrl+O).")
             )
             return
-        key = self.image_type.get()
+        if key == "3D":
+            self._show_cloud()
+            return
         # Depth and XYZ colors are calculated here, only when they are shown.
         image = {
             "RGB": self.frame.get_rgb,
             "IR": self.frame.get_ir,
-            "Depth": self.frame.get_depth,
+            "Depth": lambda: self.frame.get_depth(self.depth_view),
             "XYZ": self.frame.get_xyz,
         }[key]()
         if image is None:
@@ -370,6 +393,49 @@ class F200App:
             )
         else:
             self.view.show(image)
+        self._show_measurements()
+
+    def _show_view_options(self, key):
+        """Show the options of the depth and 3D views, and the color scale."""
+        if key not in ("Depth", "3D"):
+            self.view_options.pack_forget()
+            self.view.set_scale(None)
+            return
+        if not self.view_options.winfo_manager():
+            self.view_options.pack(fill=tk.X, pady=(0, self.px(6)), before=self.view)
+        frame = self.frame
+        measurable = frame is not None and frame.can_measure
+        colorings = frame.point_cloud_colorings if measurable else ()
+        self.view_options.update_state(key, colorings)
+        in_colors = key == "Depth" or self.cloud_choice.usable(colorings) == "distance"
+        self.view.set_scale(
+            self.depth_view.range_of(
+                frame.get_depth_data(), frame.depth_scale_m_per_unit
+            )
+            if measurable and in_colors
+            else None
+        )
+
+    def _show_cloud(self):
+        """Show the current frame as a point cloud."""
+        frame = self.frame
+        if not frame.can_measure:
+            self.view.show_message(
+                tr("{} is not available for this image.", image_type_label("3D"))
+            )
+            return
+        # A quarter of the points is enough while the image is moving.
+        moving = self.mode is Mode.LIVE or (
+            self.player is not None and not self.player.paused
+        )
+        self._cloud_is_reduced = moving
+        self.view.show_cloud(
+            frame.get_point_cloud(
+                self.cloud_choice.usable(frame.point_cloud_colorings),
+                self.depth_view,
+                step=2 if moving else 1,
+            )
+        )
         self._show_measurements()
 
     def select_image(self, key):
@@ -445,6 +511,10 @@ class F200App:
             x, y = found.x, found.y
         # The point is kept as a depth pixel, so it is the same in every image.
         self.distances.point = (x, y)
+        if self.image_type.get() in ("Depth", "3D"):
+            found = self.frame.measure(x, y)
+            if found is not None:
+                self.view_options.center_window(found.depth_mm)
         self._select_measurable_image()
 
     def clear_point(self):
@@ -551,7 +621,10 @@ class F200App:
         if software:
             parts.append(tr("Created with {}.", software))
         if content.depth_intrinsics is None:
-            parts.append(tr("XYZ is unavailable: the file has no calibration."))
+            parts.append(tr(
+                    "The file has no calibration: XYZ is unavailable and 3D is "
+                    "approximate."
+                ))
         return "  ".join(parts)
 
     # ----- Playback -----
@@ -642,11 +715,22 @@ class F200App:
             self.close_source(complete=False)
             self._show_error(tr("Camera error"), exc)
             return
-        if not self.frozen:
+        if not self.frozen and not self._must_skip_drawing():
+            started_at = time.perf_counter()
             self._show_frame(frame)
+            self._last_draw_s = time.perf_counter() - started_at
         self._live_times.append(time.perf_counter())
         self._update_live_status()
         self._schedule_live_frame()
+
+    def _must_skip_drawing(self):
+        """Return whether to only record this image, after one slow to draw.
+
+        Otherwise, showing 3D could make the recording lose images.
+        """
+        slow = self.recording is not None and self._last_draw_s > MAX_DRAW_S
+        self._last_draw_s = 0.0
+        return slow
 
     def _update_live_status(self):
         """Show the recording time, or the frames per second."""
@@ -993,6 +1077,11 @@ class F200App:
             return
         source = self.player.sequence.path
         stream = self.image_type.get()
+        if stream == "3D":
+            self.view.show_notice(
+                tr("Select another image to export it as video"), good=False
+            )
+            return
         destination = filedialog.asksaveasfilename(
             parent=self.root,
             title=tr("Export video: {}", image_type_label(stream)),
@@ -1013,9 +1102,13 @@ class F200App:
             self._show_error(tr("Could not export the video"), error)
 
         self.exporting = True
+        # A copy, because the options can change during the export.
+        depth_view = replace(self.depth_view)
         BackgroundTask(
             self.root,
-            lambda report: export_video(source, destination, stream.lower(), report),
+            lambda report: export_video(
+                source, destination, stream.lower(), report, depth_view
+            ),
             lambda percent=0: self.status.set(tr("Exporting video: {}%", percent)),
             finish, fail,
         )

@@ -199,11 +199,14 @@ def _read_jpeg_packets(path, count):
         capture.release()
 
 
-def export_video(source, destination, stream="rgb", progress=lambda percent: None):
+def export_video(
+    source, destination, stream="rgb", progress=lambda percent: None, depth_view=None
+):
     """Export one stream (rgb, ir, depth, or xyz) as an ordinary AVI video.
 
     The video uses the average captured frame rate, so its duration matches the
-    recording.
+    recording. ``depth_view`` is a ``DepthView`` with the distances to show in the
+    depth stream.
     """
     if stream not in EXPORT_STREAMS:
         raise ValueError("Unknown stream: {}".format(stream))
@@ -221,7 +224,10 @@ def export_video(source, destination, stream="rgb", progress=lambda percent: Non
             if not writer.isOpened():
                 raise OSError("Could not create video: {}".format(destination))
             for frame in sequence:
-                image = EXPORT_STREAMS[stream](frame)
+                if stream == "depth":
+                    image = frame.get_depth(depth_view)
+                else:
+                    image = EXPORT_STREAMS[stream](frame)
                 if image is None:
                     raise ValueError(
                         "{} is not available in this recording.".format(stream.upper())

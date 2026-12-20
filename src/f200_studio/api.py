@@ -8,7 +8,9 @@ import numpy as np
 
 from .camera import colorize_depth
 from .color_alignment import ColorAlignment
+from .depth_view import DepthView
 from .measure import Measurement, measure_extremes, measure_point
+from .point_cloud import PointCloud, available_colorings, create_point_cloud
 from .storage import (
     Container,
     check_version,
@@ -187,8 +189,16 @@ class Frame:
         """Return the infrared frame as a grayscale OpenCV image, or ``None``."""
         return self._images["ir"]
 
-    def get_depth(self) -> np.ndarray | None:
-        """Return the colorized depth image, or ``None`` if unavailable."""
+    def get_depth(self, view: DepthView | None = None) -> np.ndarray | None:
+        """Return the colorized depth image, or ``None`` if unavailable.
+
+        ``view`` selects the distances to see and their detail. It needs the raw
+        depth, which only some old files lack.
+        """
+        if view is not None and self.can_measure:
+            return view.colorize(
+                self._images["depth_raw"], self.depth_scale_m_per_unit
+            )
         preview = self._images["depth_preview"]
         if preview is not None:
             return preview
@@ -269,6 +279,25 @@ class Frame:
             measurement.x, measurement.y, measurement.depth_mm / 1000.0,
             self.depth_intrinsics,
         )
+
+    @property
+    def point_cloud_colorings(self) -> tuple[str, ...]:
+        """Colorings that ``get_point_cloud`` accepts; empty without raw depth."""
+        return available_colorings(self)
+
+    def get_point_cloud(
+        self, coloring: str = "plain", view: DepthView | None = None, step: int = 1
+    ) -> PointCloud | None:
+        """Return the 3D points in millimeters, or ``None`` without raw depth.
+
+        ``coloring`` is ``"plain"``, ``"image"`` (color camera), ``"infrared"``, or
+        ``"distance"``. ``view`` selects the distances to include, and ``step``
+        uses one of every few pixels. Without the camera calibration, the shape is
+        only approximate.
+        """
+        if not self.can_measure:
+            return None
+        return create_point_cloud(self, coloring, view, step)
 
     def get_xyz(self) -> np.ndarray | None:
         """Return the saved or reconstructed XYZ-to-Lab image, or ``None``."""

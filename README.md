@@ -11,6 +11,8 @@ application is named **F200 Studio**.
 ## What it can do
 
 - View RGB, infrared, depth, and XYZ/Lab visualizations one at a time.
+- See small depth differences around any distance, with contour lines.
+- Turn, move, and zoom a 3D point cloud, with or without colors.
 - Adjust the depth and color settings of the camera, with an explanation of each.
 - Use it in Spanish or English.
 - Measure real distances: nearest, farthest, or any selected point.

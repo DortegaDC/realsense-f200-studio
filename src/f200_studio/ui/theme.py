@@ -102,6 +102,23 @@ class Theme:
             background=[("selected", ACCENT_DARK), ("active", PANEL_HIGHLIGHT)],
             foreground=[("selected", "#ffffff"), ("active", TEXT)],
         )
+        # The same buttons, smaller and over a panel.
+        style.configure(
+            "Option.TRadiobutton", background=PANEL, foreground=MUTED_TEXT,
+            padding=(px(9), px(4)), font=semibold,
+        )
+        style.layout("Option.TRadiobutton", style.layout("Tab.TRadiobutton"))
+        style.map(
+            "Option.TRadiobutton",
+            background=[
+                ("disabled", PANEL), ("selected", ACCENT_DARK),
+                ("active", PANEL_HIGHLIGHT),
+            ],
+            foreground=[
+                ("disabled", DISABLED_TEXT), ("selected", "#ffffff"), ("active", TEXT),
+            ],
+        )
+        style.configure("Option.TButton", padding=(px(9), px(4)))
         style.configure(
             "TCheckbutton", indicatorsize=px(14), indicatormargin=(0, 0, px(8), 0),
             indicatorbackground=PANEL_HIGHLIGHT,
@@ -110,6 +127,7 @@ class Theme:
         style.map(
             "TCheckbutton",
             background=[("active", PANEL)],
+            foreground=[("disabled", DISABLED_TEXT)],
             indicatorbackground=[("selected", ACCENT_DARK)],
         )
         style.configure(

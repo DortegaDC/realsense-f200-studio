@@ -59,6 +59,53 @@ SPANISH = {
     "Color": "Color",
     "Infrared": "Infrarrojo",
     "Depth": "Profundidad",
+    # Depth and 3D views
+    "Points": "Puntos",
+    "No color": "Sin color",
+    "Only light and shadow, to see the shape.":
+        "Solo luces y sombras, para ver la forma.",
+    "Colors of the color camera. Needs a file recorded with version 2.0, which "
+    "includes the position of that camera.":
+        "Colores de la cámara en color. Necesita un archivo grabado con la versión "
+        "2.0, que incluye la posición de esa cámara.",
+    "Brightness seen by the infrared camera.": "Brillo que ve la cámara infrarroja.",
+    "By distance": "Por distancia",
+    "The same colors as the depth image.":
+        "Los mismos colores que la imagen de profundidad.",
+    "Front": "Frente",
+    "Side": "Lado",
+    "Top": "Arriba",
+    "Distances": "Distancias",
+    "Automatic": "Automática",
+    "The colors cover all the distances of each image, from the nearest to the "
+    "farthest.":
+        "Los colores abarcan todas las distancias de cada imagen, de la más cercana "
+        "a la más lejana.",
+    "Window": "Ventana",
+    "All the colors are used around one distance, to see small differences. Click "
+    "an object to look at its distance.":
+        "Todos los colores se usan alrededor de una distancia, para ver diferencias "
+        "pequeñas. Haz clic en un objeto para mirar a su distancia.",
+    "Fixed scale": "Escala fija",
+    "The same distance always has the same color, from 200 to 1200 mm. Use it to "
+    "compare images.":
+        "Cada distancia tiene siempre el mismo color, de 200 a 1200 mm. Sirve para "
+        "comparar imágenes.",
+    "Contour lines": "Curvas de nivel",
+    "Lines that join the points at the same distance, like on a map.":
+        "Líneas que unen los puntos a la misma distancia, como en un mapa.",
+    "Hide the rest": "Ocultar lo demás",
+    "Remove what is outside the window or the fixed scale. Otherwise, it is darker.":
+        "Quitar lo que queda fuera de la ventana o de la escala fija. Si no, se ve "
+        "más oscuro.",
+    "Distance": "Distancia",
+    "Distance at the middle of the window, measured forward from the camera. You "
+    "can also click an object in the image.":
+        "Distancia en el centro de la ventana, medida hacia delante desde la cámara. "
+        "También puedes hacer clic en un objeto de la imagen.",
+    "Width": "Anchura",
+    "Millimeters that the colors cover. Less width shows more detail.":
+        "Milímetros que abarcan los colores. Con menos anchura se ve más detalle.",
     # Real distances
     "Measure": "Medir",
     "Nearest": "Más cercano",
@@ -80,9 +127,10 @@ SPANISH = {
         "Este archivo no incluye los datos necesarios para medir.",
     # Button explanations
     "Key {}": "Tecla {}",
-    "Show the whole image (F). Use the wheel to zoom and drag with the right "
-    "button to move.": "Ver la imagen entera (F). Usa la rueda para ampliar y "
-    "arrastra con el botón derecho para moverte.",
+    "Show everything again (F). Use the wheel to zoom and drag with the right "
+    "button to move. In 3D, drag with the left button to turn.":
+        "Volver a verlo todo (F). Usa la rueda para ampliar y arrastra con el botón "
+        "derecho para moverte. En 3D, arrastra con el botón izquierdo para girar.",
     "Record the camera to a file (R)": "Grabar la cámara en un archivo (R)",
     "Keep the image shown now and save it (S)":
         "Hacer una foto de lo que se ve ahora y guardarla (S)",
@@ -168,8 +216,8 @@ SPANISH = {
     "Shots": "Fotos",
     "Opened: {}": "Abierto: {}",
     "Created with {}.": "Creado con {}.",
-    "XYZ is unavailable: the file has no calibration.":
-        "Sin XYZ: el archivo no incluye la calibración.",
+    "The file has no calibration: XYZ is unavailable and 3D is approximate.":
+        "El archivo no incluye la calibración: no hay XYZ y el 3D es aproximado.",
     "Could not open the file": "No se pudo abrir el archivo",
     "Could not open the folder": "No se pudo abrir la carpeta",
     "Playback error": "Error de reproducción",
@@ -188,6 +236,8 @@ SPANISH = {
         "No hay grabaciones ni fotos de la 1.0 en esa carpeta.",
     "Export video: {}": "Exportar vídeo: {}",
     "AVI video": "Vídeo AVI",
+    "Select another image to export it as video":
+        "Elige otra imagen para exportarla como vídeo",
     "Exporting video: {}%": "Exportando vídeo: {} %",
     "Video exported: {}": "Vídeo exportado: {}",
     "The video was not exported.": "No se exportó el vídeo.",

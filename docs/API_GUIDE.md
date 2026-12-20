@@ -62,6 +62,33 @@ position = frame.color_position(nearest)  # Where that point is in the color ima
 `frame.can_measure_color` is False when it does not include the relation between both
 cameras, as in older files.
 
+## Choose how depth is shown
+
+`DepthView` selects which distances receive the colors of `get_depth`:
+
+```python
+from f200_studio import DepthView
+
+view = DepthView("window", center_mm=450, width_mm=40, contours=True)
+image = frame.get_depth(view)  # OpenCV image (BGR)
+```
+
+The modes are `"auto"`, `"window"`, and `"fixed"` (200 to 1200 mm). With
+`hide_outside=True`, the other distances are black instead of gray.
+
+## Get the point cloud
+
+```python
+cloud = frame.get_point_cloud("plain", DepthView("window", 450, 200, hide_outside=True))
+print(cloud.points)  # float32, N x 3 millimeters: X right, Y down, Z forward
+print(cloud.colors)  # uint8, N x 3 in BGR order
+```
+
+The first argument is `"plain"`, `"image"` (color camera), `"infrared"`, or
+`"distance"`; `frame.point_cloud_colorings` contains those that the file allows.
+`step=2` uses one of every two pixels in each direction. The result is `None` without
+raw depth. If `frame.depth_intrinsics` is `None`, the positions are only approximate.
+
 ## Read a sequence
 
 `Sequence` opens the `.f200video` file created by **Record**:
@@ -120,7 +147,8 @@ from f200_studio import export_video
 export_video("session.f200video", "session.avi", stream="rgb")
 ```
 
-`stream` can be `rgb`, `ir`, `depth`, or `xyz`.
+`stream` can be `rgb`, `ir`, `depth`, or `xyz`. For `depth`, `depth_view` accepts a
+`DepthView`.
 
 ## Files from version 1.0
 

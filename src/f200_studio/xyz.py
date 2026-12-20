@@ -104,6 +104,15 @@ def pixel_rays(intrinsics):
     return _pixel_rays(*_calibration(intrinsics))
 
 
+def typical_intrinsics(width, height):
+    """Return an approximate F200 calibration for files that do not include it."""
+    focal = 475.0 * width / 640.0
+    return {
+        "width": width, "height": height, "ppx": width / 2, "ppy": height / 2,
+        "fx": focal, "fy": focal, "model": 0, "coeffs": [0.0] * 5,
+    }
+
+
 def ray_lengths(intrinsics):
     """Return the distance to the camera of every pixel when its depth is 1."""
     return _ray_lengths(*_calibration(intrinsics))

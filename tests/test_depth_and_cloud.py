@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 
 from f200_studio import DepthView, Frame, Sequence, export_video
-from f200_studio.contours import MAIN_COLOR, contour_segments
+from f200_studio.contours import MAIN_COLOR, ContourPlanes, contour_segments
 from f200_studio.ui.scenes import CLOUD_BACKGROUND, CloudScene, FlatScene
+from f200_studio.xyz import pixel_rays
 
 DATA = Path(__file__).resolve().parents[1] / "examples" / "data"
 SCALE = 0.000125  # Meters per unit.
@@ -20,6 +21,12 @@ INTRINSICS = {
 
 def depth_of(depth_mm):
     return np.round(np.asarray(depth_mm) / (SCALE * 1000)).astype(np.uint16)
+
+
+def segments_of(depth_mm, *planes):
+    return contour_segments(
+        depth_of(depth_mm), SCALE, ContourPlanes(*planes), *pixel_rays(INTRINSICS)
+    )
 
 
 def scene_frame(intrinsics=INTRINSICS, aligned=True):
@@ -75,30 +82,73 @@ def test_fixed_scale_keeps_the_color_of_each_distance():
 
 
 def test_contours_have_their_own_position_and_separation():
-    ramp = depth_of(np.tile(np.linspace(400, 500, 640), (480, 1)))
-    segments = contour_segments(ramp, SCALE, step_mm=25, at_mm=460)
-    assert set(segments.distance_mm) == {410, 435, 460, 485}
-    assert set(segments.distance_mm[segments.is_main]) == {460}
+    ramp = np.tile(np.linspace(400, 500, 640), (480, 1))
+    segments = segments_of(ramp, 25, 460)
+    assert set(segments.plane_mm) == {410, 435, 460, 485}
+    assert set(segments.plane_mm[segments.is_main]) == {460}
+    assert segments.depth_mm[segments.is_main] == pytest.approx(460, abs=0.01)
     # Each line is where the ramp has that distance, with parts of a pixel.
     columns = segments.interpolate(np.indices(ramp.shape, np.float32)[1])
-    expected = (segments.distance_mm - 400) / 100 * 639
+    expected = (segments.plane_mm - 400) / 100 * 639
     assert columns == pytest.approx(np.stack([expected] * 2, axis=1), abs=1)
 
 
 def test_contours_do_not_pile_up_at_jumps():
     depth = np.full((480, 640), 800.0)
     depth[200:280, 300:380] = 400
-    assert not len(contour_segments(depth_of(depth), SCALE, 10, 500).is_main)
+    assert not len(segments_of(depth, 10, 500).is_main)
 
 
 def test_contour_around_a_hill_is_closed():
     """Every end of a piece is shared with another piece."""
     y, x = np.mgrid[:480, :640]
     hill = 600 - 150 * np.exp(-((x - 320) ** 2 + (y - 240) ** 2) / 100**2)
-    segments = contour_segments(depth_of(hill), SCALE, 1000, 500)
+    segments = segments_of(hill, 1000, 500)
     ends = np.sort(np.stack([segments.first, segments.second]), axis=0).reshape(2, -1)
     _, times = np.unique(ends, axis=1, return_counts=True)
     assert len(segments.is_main) > 100 and (times == 2).all()
+
+
+def test_rotated_contours_show_heights_over_a_table():
+    """A camera 600 mm over a table, looking 40 degrees below the horizontal."""
+    down = np.radians(40)
+    ray_x, ray_y = pixel_rays(INTRINSICS)
+    fall = ray_y * np.cos(down) + np.sin(down)  # Of each ray, for every mm forward.
+    box = np.zeros((480, 640))
+    box[200:300, 250:400] = 60  # Its top is 60 mm over the table.
+    depth = (600 - box) / np.maximum(fall, 0.1)
+    depth[fall < 0.3] = 0
+
+    planes = ContourPlanes(20, 510, tilt_deg=50, pivot_mm=0)
+    segments = contour_segments(depth_of(depth), SCALE, planes, ray_x, ray_y)
+    assert not len(segments.is_main)  # Table and top are between two lines.
+    straight = segments_of(depth, 20, 500)
+    assert len(straight.is_main) > 1000
+
+    # A slope of 100 mm is crossed at the right heights.
+    slope = np.linspace(0, 100, 640)[None]
+    segments = contour_segments(
+        depth_of((600 - slope) / np.maximum(fall, 0.3)), SCALE, planes, ray_x, ray_y
+    )
+    ends = [segments.interpolate(ray) * segments.depth_mm for ray in (ray_x, ray_y)]
+    height = ends[1] * np.cos(down) + segments.depth_mm * np.sin(down)
+    inside = (segments.interpolate(fall) > 0.35).all(axis=1)
+    assert set(segments.plane_mm[inside]) == {510, 530, 550, 570, 590}
+    assert height[inside] == pytest.approx(
+        np.repeat(segments.plane_mm[inside, None], 2, axis=1), abs=0.5
+    )
+
+
+def test_turned_contours_follow_a_wall():
+    ray_x, _ = pixel_rays(INTRINSICS)
+    turn = np.radians(-30)
+    wall = 700 / (ray_x * np.sin(turn) + np.cos(turn))
+    assert len(segments_of(wall, 20, 690).is_main)
+    # Around the point at 500 mm, the plane of the wall is at this position.
+    position = 700 + 500 * (1 - np.cos(turn))
+    assert not len(segments_of(wall, 1000, position - 5, 0, -30, 500).is_main)
+    both = segments_of(wall + ray_x * 20, 1000, position, 0, -30, 500)
+    assert len(both.is_main) and both.is_main.all()
 
 
 def test_contours_are_located_in_the_camera_images():

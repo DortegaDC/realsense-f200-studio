@@ -11,11 +11,11 @@ from .widgets import Tooltip
 SHIFT = 0x1  # Bit of ``event.state``
 
 
-def parse_millimeters(text):
+def parse_number(text, unit):
     """Return the number in a text such as ``12,5 mm``, or None."""
     text = text.strip().lower()
-    if text.endswith("mm"):
-        text = text[:-2]
+    if text.endswith(unit):
+        text = text[: -len(unit)]
     try:
         value = float(text.replace(",", "."))
     except ValueError:
@@ -24,21 +24,23 @@ def parse_millimeters(text):
 
 
 class NumberField(ttk.Frame):
-    """Name and box of a distance in millimeters.
+    """Name and box of a number, by default in millimeters.
 
     Dragging up or down over it changes the value, and a click lets the user type the
-    exact one. The wheel and the up and down arrows change it 1 mm. With Shift, every
+    exact one. The wheel and the up and down arrows change it by 1. With Shift, every
     movement is 10 times larger. ``on_change(value)`` is called after each change.
     """
 
     def __init__(
-        self, master, px, label, limits, on_change, explanation, mm_per_pixel=1.0
+        self, master, px, label, limits, on_change, explanation, per_pixel=1.0,
+        unit=" mm",
     ):
         super().__init__(master)
         self.value = limits[0]
         self._limits = limits
         self._on_change = on_change
-        self._mm_per_pixel = mm_per_pixel
+        self._per_pixel = per_pixel
+        self._unit = unit
         self._drag_threshold = px(3)
         self._drag_y = None  # Last pointer position while the button is pressed.
         self._drag_value = 0.0  # Not rounded, so that slow movements add up.
@@ -87,7 +89,7 @@ class NumberField(ttk.Frame):
         self._show()
 
     def _show(self):
-        self._text = "{:g} mm".format(self.value)
+        self._text = "{:g}{}".format(self.value, self._unit)
         self.entry.delete(0, tk.END)
         self.entry.insert(0, self._text)
 
@@ -119,7 +121,7 @@ class NumberField(ttk.Frame):
         self._dragging = True
         self._drag_y = event.y
         low, high = self._limits
-        change = pixels * self._mm_per_pixel * self._multiplier(event)
+        change = pixels * self._per_pixel * self._multiplier(event)
         self._drag_value = min(high, max(low, self._drag_value + change))
         self._change(round(self._drag_value))
         return "break"
@@ -167,7 +169,7 @@ class NumberField(ttk.Frame):
         text = self.entry.get()
         if text == self._text:
             return
-        value = parse_millimeters(text)
+        value = parse_number(text, self._unit.strip())
         self._change(self.value if value is None else value)
 
     def _cancel(self, event):

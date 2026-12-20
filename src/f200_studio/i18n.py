@@ -107,6 +107,20 @@ SPANISH = {
     "changes faster.":
         "Arrastra arriba o abajo para cambiarlo, o haz clic y escribe el valor "
         "exacto. Con Mayús cambia más deprisa.",
+    "Contours": "Curvas",
+    "Tilt": "Inclinación",
+    "Angle of the lines up or down. With 0° they join points at the same distance "
+    "from the camera. If it looks down at a table, tilt them until none crosses the "
+    "empty table: then they show heights over it.":
+        "Ángulo de las curvas hacia arriba o abajo. Con 0° unen puntos a la misma "
+        "distancia de la cámara. Si la cámara mira una mesa desde arriba, "
+        "inclínalas hasta que ninguna cruce la mesa vacía: así muestran alturas "
+        "sobre ella.",
+    "Rotation": "Giro",
+    "Angle of the lines to the left or right, for example to follow a wall that is "
+    "not in front of the camera.":
+        "Ángulo de las curvas hacia la izquierda o la derecha, por ejemplo para "
+        "seguir una pared que no está de frente a la cámara.",
     "Separation": "Separación",
     "Millimeters between one line and the next. With very few, the lines can be "
     "camera noise.":

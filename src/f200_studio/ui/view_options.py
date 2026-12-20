@@ -14,6 +14,7 @@ from .widgets import Tooltip
 DISTANCE_LIMITS_MM = (50, 2000)
 DEPTH_LIMITS_MM = (1, 2000)
 CONTOUR_STEP_LIMITS_MM = (1, 500)
+ANGLE_LIMITS_DEG = (-90, 90)
 
 
 @dataclass
@@ -56,6 +57,7 @@ class ViewOptions(ttk.Frame):
         self._build_measure_row(measurements, on_measure)
         self._build_cloud_row(on_look)
         self._build_range_row()
+        self._build_contour_row()
         self._image_type = None
         self._show_rows()
 
@@ -93,7 +95,6 @@ class ViewOptions(ttk.Frame):
             command=self._change_marks,
         )
         contours.pack(side=tk.LEFT, padx=(self._px(6), 0))
-        self._build_contour_fields(row)
         self._measure_buttons.append(contours)
         Tooltip(
             [contours],
@@ -220,26 +221,46 @@ class ViewOptions(ttk.Frame):
         self._center.set(self._view.center_mm)
         self._width.set(self._view.width_mm)
 
-    def _build_contour_fields(self, row):
-        """Create the numbers of the contour lines, shown beside their check box."""
-        self._contour_fields = fields = ttk.Frame(row)
+    def _build_contour_row(self):
+        """Create the numbers of the contour lines."""
+        self._contour_row = row = self._add_row()
+        self._add_title(row, tr("Contours"))
         self._contour_position = self._add_field(
-            fields, tr("Position"), DISTANCE_LIMITS_MM, self._change_contour_position,
+            row, tr("Position"), DISTANCE_LIMITS_MM, self._change_contour_position,
             tr(
                 "Distance of the main line, in magenta. Move it to see which points "
                 "are at that distance."
             ),
         )
         self._contour_step = self._add_field(
-            fields, tr("Separation"), CONTOUR_STEP_LIMITS_MM, self._change_contour_step,
+            row, tr("Separation"), CONTOUR_STEP_LIMITS_MM, self._change_contour_step,
             tr(
                 "Millimeters between one line and the next. With very few, the lines "
                 "can be camera noise."
             ),
-            mm_per_pixel=0.25,  # Small values need finer changes.
+            per_pixel=0.25,  # Small values need finer changes.
+        )
+        self._contour_tilt = self._add_field(
+            row, tr("Tilt"), ANGLE_LIMITS_DEG, self._change_contour_tilt,
+            tr(
+                "Angle of the lines up or down. With 0\u00b0 they join points at the "
+                "same distance from the camera. If it looks down at a table, tilt them "
+                "until none crosses the empty table: then they show heights over it."
+            ),
+            per_pixel=0.5, unit="\u00b0",
+        )
+        self._contour_turn = self._add_field(
+            row, tr("Rotation"), ANGLE_LIMITS_DEG, self._change_contour_turn,
+            tr(
+                "Angle of the lines to the left or right, for example to follow a wall "
+                "that is not in front of the camera."
+            ),
+            per_pixel=0.5, unit="\u00b0",
         )
         self._contour_position.set(self._view.contour_at_mm)
         self._contour_step.set(self._view.contour_step_mm)
+        self._contour_tilt.set(self._view.contour_tilt_deg)
+        self._contour_turn.set(self._view.contour_turn_deg)
 
     def _add_field(self, master, label, limits, on_change, explanation, **options):
         field = NumberField(
@@ -269,6 +290,7 @@ class ViewOptions(ttk.Frame):
         for row, shown in (
             (self._cloud_row, in_cloud),
             (self._range_row, in_depth),
+            (self._contour_row, self._view.contours),
         ):
             row.pack_forget()
             if shown:
@@ -276,9 +298,6 @@ class ViewOptions(ttk.Frame):
         self._window_fields.pack_forget()
         if self._view.mode == WINDOW:
             self._window_fields.pack(side=tk.LEFT, before=self._hide_button)
-        self._contour_fields.pack_forget()
-        if self._view.contours:
-            self._contour_fields.pack(side=tk.LEFT)
         # In automatic mode there is nothing outside.
         automatic = self._view.mode == AUTO
         self._hide_button.state(["disabled" if automatic else "!disabled"])
@@ -318,6 +337,17 @@ class ViewOptions(ttk.Frame):
 
     def _change_contour_position(self, value):
         self._view.contour_at_mm = float(value)
+        if not self._view.contour_planes.rotated:
+            # The angles turn the main line around the point where it is now.
+            self._view.contour_pivot_mm = float(value)
+        self._on_change()
+
+    def _change_contour_tilt(self, value):
+        self._view.contour_tilt_deg = float(value)
+        self._on_change()
+
+    def _change_contour_turn(self, value):
+        self._view.contour_turn_deg = float(value)
         self._on_change()
 
     def _change_contour_step(self, value):

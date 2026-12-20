@@ -8,7 +8,7 @@ drivers, or the legacy RealSense SDK.
 ## What it can do
 
 - View color, infrared, depth, and 3D, one at a time.
-- See small depth differences around any distance, with contour lines.
+- See small depth differences around any distance, with contour lines at any angle.
 - Turn, move, and zoom a 3D point cloud, with or without colors.
 - Adjust the depth and color settings of the camera, with an explanation of each.
 - Use it in Spanish or English.
@@ -26,7 +26,7 @@ drivers, or the legacy RealSense SDK.
 Requirements: 64-bit Windows 10 or later. You do **not** need to install Python.
 
 1. Download the stable version:
-   [F200 Studio 2.0.0 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v2.0.0.zip).
+   [F200 Studio 2.1.0 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v2.1.0.zip).
    Extract the whole folder.
 2. Double-click [`Run F200 Studio.bat`](<Run F200 Studio.bat>).
 3. To try it without a camera, select **Archivo > Abrir** (Ctrl+O) and open a file from
@@ -39,7 +39,7 @@ another computer, without reinstalling anything.
 
 **If you used version 1.0:** select **File > Import version 1.0 folders** and choose
 the folder that contains your recordings. The originals are not changed. Version 1.0
-cannot open the files of 2.0.
+cannot open the files of later versions.
 
 To use a camera, its Intel driver must also be installed. If it is missing,
 **Start camera** offers to install it; see

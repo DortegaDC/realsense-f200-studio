@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .contours import DARK_COLOR, draw_contours
+from .contours import ContourPlanes
 
 AUTO, WINDOW, FIXED = "auto", "window", "fixed"
 # Working range of the F200, used by the fixed scale.
@@ -42,7 +42,10 @@ class DepthView:
 
     ``contours`` adds lines of equal distance, like a map, in any mode. The main one,
     in another color, is at ``contour_at_mm``, and there is another one every
-    ``contour_step_mm`` before and after it.
+    ``contour_step_mm`` before and after it. ``contour_tilt_deg`` and
+    ``contour_turn_deg`` change the direction in which those distances are measured:
+    for example, to get heights over a table that is seen obliquely. They rotate around
+    the point in front of the camera at ``contour_pivot_mm``, which keeps its value.
     """
 
     mode: str = AUTO
@@ -51,7 +54,18 @@ class DepthView:
     contours: bool = False
     contour_step_mm: float = 20.0
     contour_at_mm: float = 500.0
+    contour_tilt_deg: float = 0.0
+    contour_turn_deg: float = 0.0
+    contour_pivot_mm: float = 500.0
     hide_outside: bool = False
+
+    @property
+    def contour_planes(self):
+        """The ``ContourPlanes`` that these options describe."""
+        return ContourPlanes(
+            self.contour_step_mm, self.contour_at_mm, self.contour_tilt_deg,
+            self.contour_turn_deg, self.contour_pivot_mm,
+        )
 
     def range_of(self, depth, depth_scale):
         """Return the ``DepthRange`` for a raw image, or None without any depth."""
@@ -85,18 +99,15 @@ class DepthView:
             depth > limits.far_mm * units_per_mm
         )
 
-    def colorize(self, depth, depth_scale, contours=True):
-        """Return raw uint16 depth as a BGR image; points without depth are black."""
+    def colorize(self, depth, depth_scale):
+        """Return raw uint16 depth as a BGR image, without the contour lines.
+
+        Points without depth are black.
+        """
         limits = self.range_of(depth, depth_scale)
         if limits is None:
             return np.zeros((*depth.shape, 3), np.uint8)
-        image = self._color_table(limits, depth_scale)[depth]
-        if contours and self.contours:
-            draw_contours(
-                image, depth, depth_scale, self.contour_step_mm, self.contour_at_mm,
-                DARK_COLOR,
-            )
-        return image
+        return self._color_table(limits, depth_scale)[depth]
 
     def _color_table(self, limits, depth_scale):
         """Return the color of each of the 65536 possible depth values.

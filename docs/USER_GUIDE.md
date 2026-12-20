@@ -75,6 +75,8 @@ Camera configuration controls apply to live viewing, not saved playback.
 
 - **The first launch fails:** check the internet connection and run the file again.
   If you downloaded a ZIP, extract it completely first.
+- **The folder path is too long:** move the folder somewhere shorter, such as
+  `C:\F200 Studio`. Its full path must not exceed 120 characters.
 - **Windows shows a security warning:** this can appear for files downloaded from
   the internet. Select **More info > Run anyway** if you trust the source.
 - **View cannot start the camera:** use a USB 3.0 port, reconnect the camera, and

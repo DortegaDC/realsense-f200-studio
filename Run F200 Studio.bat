@@ -33,6 +33,9 @@ popd
 exit /b 0
 
 :install
+rem Windows limits full paths to 260 characters; components need up to 130.
+set "HERE=%CD%"
+if not "%HERE:~120,1%"=="" goto path_too_long
 echo First launch: preparing F200 Studio. This can take a few minutes.
 echo Internet is needed only this time.
 echo.
@@ -64,6 +67,11 @@ goto launch
 :not_extracted
 echo The application files were not found.
 echo If you downloaded a ZIP, extract the whole folder first and then run this file.
+goto failed
+
+:path_too_long
+echo The folder path is too long for Windows. Move the F200 Studio folder to a
+echo shorter location, such as C:\F200 Studio, and run this file again.
 goto failed
 
 :in_use

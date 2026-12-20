@@ -121,7 +121,7 @@ class F200App:
         width = min(px(1180), root.winfo_screenwidth() - px(40))
         height = min(px(780), root.winfo_screenheight() - px(100))
         root.geometry("{}x{}".format(width, height))
-        root.minsize(min(width, px(820)), min(height, px(520)))
+        root.minsize(min(width, px(1120)), min(height, px(520)))
 
     def _build(self):
         """Create every widget in the current language."""
@@ -237,6 +237,7 @@ class F200App:
 
     def _bind_keys(self):
         bind = self.root.bind
+        bind("<ButtonPress-1>", self._end_typing)
         bind("<Control-o>", lambda event: self.open_dialog())
         bind("<Control-e>", lambda event: self.export_recording())
         bind("<F1>", lambda event: self.show_shortcuts())
@@ -265,8 +266,15 @@ class F200App:
             "<MouseWheel>", lambda event: self.panel.on_mouse_wheel(event), add="+"
         )
 
+    def _end_typing(self, event):
+        """Accept the number being typed when something else is clicked."""
+        focused = self.root.focus_get()
+        if isinstance(focused, tk.Entry) and event.widget is not focused:
+            self.root.focus_set()
+
     def _bind_key(self, key, action, *ignored_widgets):
         """Run an action, unless the focused widget uses that key itself."""
+        ignored_widgets += ("Entry",)  # All the keys are used to type.
 
         def run(event):
             if event.state & 0x20004:  # Ctrl or Alt combinations
@@ -682,6 +690,8 @@ class F200App:
             started_at = time.perf_counter()
             self._show_frame(frame)
             self._last_draw_s = time.perf_counter() - started_at
+            # Otherwise, changes in the window would take one image per step.
+            self.root.update_idletasks()
         self._live_times.append(time.perf_counter())
         self._update_live_status()
         self._schedule_live_frame()

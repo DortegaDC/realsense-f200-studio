@@ -7,18 +7,13 @@ from tkinter import ttk
 from ..depth_view import AUTO, FIXED, WINDOW
 from ..i18n import tr
 from ..point_cloud import DISTANCE, IMAGE, INFRARED, PLAIN, XYZ
-from .widgets import Slider, Tooltip
+from .number_field import NumberField
+from .widgets import Tooltip
 
-CENTERS_MM = tuple(range(150, 2001, 5))
-# Small widths need finer changes than large ones.
-WIDTHS_MM = (
-    5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200, 250, 300, 400, 500,
-    750, 1000,
-)
-CONTOUR_STEPS_MM = (
-    1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200,
-)
-CONTOUR_POSITIONS_MM = tuple(range(150, 2001))
+# Lowest and highest values that can be chosen.
+DISTANCE_LIMITS_MM = (50, 2000)
+DEPTH_LIMITS_MM = (1, 2000)
+CONTOUR_STEP_LIMITS_MM = (1, 500)
 
 
 @dataclass
@@ -33,47 +28,6 @@ class CloudChoice:
             if coloring in available:
                 return coloring
         return self.coloring
-
-
-class ValueSlider(ttk.Frame):
-    """Name, slider, and value, to choose one of a series of millimeters.
-
-    After clicking the slider, the left and right arrows select the next value.
-    """
-
-    def __init__(self, master, px, label, values, on_change):
-        super().__init__(master)
-        self._values = values
-        self._on_change = on_change
-        self._index = 0
-        name = ttk.Label(self, text=label)
-        name.pack(side=tk.LEFT)
-        self._number = ttk.Label(self, width=8, anchor=tk.E)
-        self._number.pack(side=tk.RIGHT)
-        self._slider = slider = Slider(self, px, self._move)
-        slider.configure(width=px(120))
-        slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=px(6))
-        slider.bind("<ButtonPress-1>", lambda event: slider.focus_set(), add="+")
-        slider.bind("<Left>", lambda event: self._select(self._index - 1))
-        slider.bind("<Right>", lambda event: self._select(self._index + 1))
-        self.hover_widgets = [name, slider, self._number]
-
-    def set(self, value):
-        """Show a value, which can be between two of the series."""
-        self._index = min(
-            range(len(self._values)), key=lambda i: abs(self._values[i] - value)
-        )
-        self._slider.set_position(self._index / (len(self._values) - 1))
-        self._number.configure(text="{:.0f} mm".format(value))
-
-    def _move(self, position):
-        self._select(round(position * (len(self._values) - 1)))
-
-    def _select(self, index):
-        value = self._values[min(len(self._values) - 1, max(0, index))]
-        self.set(value)
-        self._on_change(value)
-        return "break"  # The arrows would also change the playback frame.
 
 
 class ViewOptions(ttk.Frame):
@@ -102,8 +56,6 @@ class ViewOptions(ttk.Frame):
         self._build_measure_row(measurements, on_measure)
         self._build_cloud_row(on_look)
         self._build_range_row()
-        self._build_window_row()
-        self._build_contour_row()
         self._image_type = None
         self._show_rows()
 
@@ -141,6 +93,7 @@ class ViewOptions(ttk.Frame):
             command=self._change_marks,
         )
         contours.pack(side=tk.LEFT, padx=(self._px(6), 0))
+        self._build_contour_fields(row)
         self._measure_buttons.append(contours)
         Tooltip(
             [contours],
@@ -236,6 +189,7 @@ class ViewOptions(ttk.Frame):
             self._add_choice(
                 row, self._mode, value, label, self._change_mode, explanation
             )
+        self._build_window_fields(row)
         self._hide_button = hide = ttk.Checkbutton(
             row, text=tr("Hide the rest"), variable=self._hide_outside,
             command=self._change_marks,
@@ -249,60 +203,50 @@ class ViewOptions(ttk.Frame):
             ),
         )
 
-    def _build_window_row(self):
-        self._window_row = row = self._add_row()
-        self._add_title(row, tr("Window"))
-        self._center = ValueSlider(
-            row, self._px, tr("Distance"), CENTERS_MM, self._change_center
-        )
-        self._width = ValueSlider(
-            row, self._px, tr("Depth"), WIDTHS_MM, self._change_width
-        )
-        for slider in (self._center, self._width):
-            slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, self._px(12)))
-        Tooltip(
-            self._center.hover_widgets,
+    def _build_window_fields(self, row):
+        """Create the numbers of the window, shown beside the modes."""
+        self._window_fields = fields = ttk.Frame(row)
+        self._center = self._add_field(
+            fields, tr("Distance"), DISTANCE_LIMITS_MM, self._change_center,
             tr(
                 "Distance at the middle of the window, measured forward from the "
                 "camera. You can also click an object in the image."
             ),
         )
-        Tooltip(
-            self._width.hover_widgets,
+        self._width = self._add_field(
+            fields, tr("Depth"), DEPTH_LIMITS_MM, self._change_width,
             tr("Millimeters that the colors cover. Less depth shows more detail."),
         )
         self._center.set(self._view.center_mm)
         self._width.set(self._view.width_mm)
 
-    def _build_contour_row(self):
-        self._contour_row = row = self._add_row()
-        self._add_title(row, tr("Contours"))
-        position = ValueSlider(
-            row, self._px, tr("Position"), CONTOUR_POSITIONS_MM,
-            self._change_contour_position,
-        )
-        separation = ValueSlider(
-            row, self._px, tr("Separation"), CONTOUR_STEPS_MM,
-            self._change_contour_step,
-        )
-        for slider in (position, separation):
-            slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, self._px(12)))
-        Tooltip(
-            position.hover_widgets,
+    def _build_contour_fields(self, row):
+        """Create the numbers of the contour lines, shown beside their check box."""
+        self._contour_fields = fields = ttk.Frame(row)
+        self._contour_position = self._add_field(
+            fields, tr("Position"), DISTANCE_LIMITS_MM, self._change_contour_position,
             tr(
                 "Distance of the main line, in magenta. Move it to see which points "
-                "are at that distance. The arrow keys move it 1 mm."
+                "are at that distance."
             ),
         )
-        Tooltip(
-            separation.hover_widgets,
+        self._contour_step = self._add_field(
+            fields, tr("Separation"), CONTOUR_STEP_LIMITS_MM, self._change_contour_step,
             tr(
                 "Millimeters between one line and the next. With very few, the lines "
                 "can be camera noise."
             ),
+            mm_per_pixel=0.25,  # Small values need finer changes.
         )
-        position.set(self._view.contour_at_mm)
-        separation.set(self._view.contour_step_mm)
+        self._contour_position.set(self._view.contour_at_mm)
+        self._contour_step.set(self._view.contour_step_mm)
+
+    def _add_field(self, master, label, limits, on_change, explanation, **options):
+        field = NumberField(
+            master, self._px, label, limits, on_change, explanation, **options
+        )
+        field.pack(side=tk.LEFT, padx=(self._px(12), 0))
+        return field
 
     # ----- State -----
 
@@ -319,18 +263,22 @@ class ViewOptions(ttk.Frame):
             self._coloring.set(self._choice.usable(colorings))
 
     def _show_rows(self):
-        """Show only the rows that apply to the image type and the mode."""
+        """Show only what applies to the image type and the mode."""
         in_cloud = self._image_type == "3D"
         in_depth = in_cloud or self._image_type == "Depth"
         for row, shown in (
             (self._cloud_row, in_cloud),
             (self._range_row, in_depth),
-            (self._window_row, in_depth and self._view.mode == WINDOW),
-            (self._contour_row, self._view.contours),
         ):
             row.pack_forget()
             if shown:
                 row.pack(fill=tk.X)
+        self._window_fields.pack_forget()
+        if self._view.mode == WINDOW:
+            self._window_fields.pack(side=tk.LEFT, before=self._hide_button)
+        self._contour_fields.pack_forget()
+        if self._view.contours:
+            self._contour_fields.pack(side=tk.LEFT)
         # In automatic mode there is nothing outside.
         automatic = self._view.mode == AUTO
         self._hide_button.state(["disabled" if automatic else "!disabled"])
@@ -339,8 +287,8 @@ class ViewOptions(ttk.Frame):
         """Move the window to a distance and return whether it is being used."""
         if self._view.mode != WINDOW:
             return False
-        self._view.center_mm = distance_mm
-        self._center.set(distance_mm)
+        self._view.center_mm = float(round(distance_mm))
+        self._center.set(self._view.center_mm)
         return True
 
     # ----- Changes -----

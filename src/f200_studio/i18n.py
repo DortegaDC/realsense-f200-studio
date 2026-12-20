@@ -98,12 +98,15 @@ SPANISH = {
     "Contour lines": "Curvas de nivel",
     "Lines that join the points at the same distance, like on a map.":
         "Líneas que unen los puntos a la misma distancia, como en un mapa.",
-    "Contours": "Curvas",
     "Position": "Posición",
     "Distance of the main line, in magenta. Move it to see which points are at that "
-    "distance. The arrow keys move it 1 mm.":
+    "distance.":
         "Distancia de la curva principal, en magenta. Muévela para ver qué puntos "
-        "están a esa distancia. Las flechas del teclado la mueven 1 mm.",
+        "están a esa distancia.",
+    "Drag up or down to change it, or click and type the exact value. With Shift it "
+    "changes faster.":
+        "Arrastra arriba o abajo para cambiarlo, o haz clic y escribe el valor "
+        "exacto. Con Mayús cambia más deprisa.",
     "Separation": "Separación",
     "Millimeters between one line and the next. With very few, the lines can be "
     "camera noise.":

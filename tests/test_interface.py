@@ -1,5 +1,6 @@
 import ast
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +10,7 @@ from f200_studio import Frame, Sequence, __version__, i18n, open_file
 from f200_studio.camera_settings import CAMERA_SETTINGS
 from f200_studio.preferences import Preferences
 from f200_studio.recording import RecordingWriter
+from f200_studio.ui.number_field import NumberField, parse_millimeters
 from f200_studio.ui.save_dialog import can_write, name_error
 
 
@@ -119,6 +121,74 @@ def test_the_last_folder_is_used_again(tmp_path, monkeypatch):
     assert app.preferences.save_folder == ""
 
 
+def create_window(tk):
+    """Return a hidden window, or skip the test if there is no screen.
+
+    Windows sometimes fails to create the second window of a process, so it retries.
+    """
+    for attempt in range(5):
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:
+            error = exc
+            time.sleep(0.1)
+        else:
+            root.withdraw()
+            return root
+    pytest.skip("No screen is available: {}".format(error))
+
+
+def test_typed_distances():
+    assert parse_millimeters("500 mm") == parse_millimeters(" 500MM") == 500
+    assert parse_millimeters("12,5") == parse_millimeters("12.5mm") == 12.5
+    for text in ("", "mm", "near", "nan", "inf"):
+        assert parse_millimeters(text) is None
+
+
+def test_number_field_is_dragged_or_typed():
+    tk = pytest.importorskip("tkinter")
+    root = create_window(tk)
+    changes = []
+    try:
+        field = NumberField(
+            root, round, "Distance", (50, 2000), changes.append, "Help"
+        )
+        field.pack()
+        field.entry.winfo_id()  # Creates the box, to receive events.
+        field.set(500)
+        assert field.entry.get() == "500 mm" and not changes
+
+        def drag(*positions, state=0):
+            """Press at 0 and move; the coordinates grow downwards."""
+            field.entry.event_generate("<ButtonPress-1>", y=0)
+            for y in positions:
+                field.entry.event_generate("<B1-Motion>", y=y, state=state | 0x100)
+            field.entry.event_generate("<ButtonRelease-1>", y=0)
+
+        drag(-10, -30)
+        assert field.value == 530 and changes == [510, 530]
+        drag(5, state=1)
+        assert field.value == 480
+        drag(5000, 4990)  # It stops at the limit and returns immediately.
+        assert field.value == 60
+
+        def enter(text):
+            field.entry.delete(0, tk.END)
+            field.entry.insert(0, text)
+            field._leave()
+
+        del changes[:]
+        enter("432,5")
+        assert field.entry.get() == "432.5 mm" and changes == [432.5]
+        enter("wrong")
+        enter("432.5")
+        assert field.entry.get() == "432.5 mm" and changes == [432.5]
+        enter("9999")
+        assert field.value == 2000
+    finally:
+        root.destroy()
+
+
 def test_files_can_be_used_without_driver_or_camera(tmp_path, monkeypatch):
     """Open the real window and fail if it uses anything from the camera."""
     tk = pytest.importorskip("tkinter")
@@ -134,11 +204,7 @@ def test_files_can_be_used_without_driver_or_camera(tmp_path, monkeypatch):
     monkeypatch.setattr(
         gui.messagebox, "askyesno", lambda *args, **options: questions.append(args)
     )
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("No screen is available.")
-    root.withdraw()
+    root = create_window(tk)
     app = gui.F200App(root, Preferences(tmp_path / "settings.json"))
     try:
         app.open_path(DATA / "synthetic-motion.f200video")

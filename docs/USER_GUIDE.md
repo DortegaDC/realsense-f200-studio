@@ -114,7 +114,7 @@ distances receive the colors:
 | Option | Use |
 | --- | --- |
 | **Automatic** | See the whole scene. The colors adapt to each image, so the same distance can change color |
-| **Window** | See small differences around one distance. Click an object or move **Distance**, and reduce **Depth** to see more detail |
+| **Window** | See small differences around one distance. Click an object or change **Distance**, and reduce **Depth** to see more detail |
 | **Fixed scale** | Compare images: each distance from 200 to 1200 mm always has the same color |
 
 - **Hide the rest** removes what is outside the window or the fixed scale. Otherwise,
@@ -158,9 +158,14 @@ on, and work live and with recordings and shots, until you clear them:
 
 **Contour lines**, beside them, joins the points at the same distance, like on a map.
 They can be shown over any image. **Position** is the distance of the main line, in
-magenta, and **Separation** the distance between one line and the next. After clicking
-a bar, the arrow keys adjust it. Where the depth jumps, such as at the edge of an
-object, there are no lines. They use the distance forward from the camera.
+magenta, and **Separation** the distance between one line and the next. Where the
+depth jumps, such as at the edge of an object, there are no lines. They use the
+distance forward from the camera.
+
+To change a number, such as **Position** or the **Distance** of the window, drag up or
+down over it, or click it, type the exact value, and press Enter (Esc cancels). The
+wheel and the up and down arrows change it 1 mm. Hold Shift for changes 10 times
+larger.
 
 The measured distance is the straight line from the depth camera to the point. Each measurement
 uses the median of 5 x 5 points, and the nearest and farthest points ignore isolated

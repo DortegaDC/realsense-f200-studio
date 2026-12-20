@@ -11,20 +11,22 @@
     <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Array" name="numpy.ndarray"/>
     <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Size" name="tuple[int, int]"/>
     <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_ReadResult" name="ReadResult"/>
+    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_Timestamps" name="dict[int, float]"/>
     <packagedElement xmi:type="uml:PrimitiveType" xmi:id="type_IteratorFrame" name="Iterator[Frame]"/>
 
     <packagedElement xmi:type="uml:Class" xmi:id="class_Sequence" name="Sequence">
-      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_directory" name="directory" type="type_Path" visibility="private"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_path" name="path" type="type_Path" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_frame_count" name="frame_count" type="type_Integer" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_width" name="width" type="type_Integer" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_height" name="height" type="type_Integer" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_size" name="size" type="type_Size" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_fps" name="fps" type="type_Float" visibility="public"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_timestamps" name="timestamps_ms" type="type_Timestamps" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_position" name="position" type="type_Integer" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="sequence_is_open" name="is_open" type="type_Boolean" visibility="public"/>
 
       <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_init" name="__init__" visibility="public">
-        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_init_directory" name="directory" type="type_Path" direction="in"/>
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_init_path" name="path" type="type_Path" direction="in"/>
       </ownedOperation>
       <ownedOperation xmi:type="uml:Operation" xmi:id="sequence_get_frame" name="get_frame" visibility="public">
         <ownedParameter xmi:type="uml:Parameter" xmi:id="sequence_get_frame_index" name="index" type="type_Integer" direction="in"/>
@@ -48,6 +50,7 @@
 
     <packagedElement xmi:type="uml:Class" xmi:id="class_Frame" name="Frame">
       <ownedAttribute xmi:type="uml:Property" xmi:id="frame_index" name="index" type="type_Integer" visibility="public" lower="0" upper="1"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="frame_path" name="path" type="type_Path" visibility="public" lower="0" upper="1"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="frame_width" name="width" type="type_Integer" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="frame_height" name="height" type="type_Integer" visibility="public"/>
       <ownedAttribute xmi:type="uml:Property" xmi:id="frame_size" name="size" type="type_Size" visibility="public"/>
@@ -60,7 +63,7 @@
       <ownedAttribute xmi:type="uml:Property" xmi:id="frame_depth_scale" name="depth_scale_m_per_unit" type="type_Float" visibility="public" lower="0" upper="1"/>
 
       <ownedOperation xmi:type="uml:Operation" xmi:id="frame_init" name="__init__" visibility="public">
-        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_init_directory" name="directory" type="type_Path" direction="in"/>
+        <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_init_path" name="path" type="type_Path" direction="in"/>
       </ownedOperation>
       <ownedOperation xmi:type="uml:Operation" xmi:id="frame_get_rgb" name="get_rgb" visibility="public">
         <ownedParameter xmi:type="uml:Parameter" xmi:id="frame_get_rgb_result" name="result" type="type_Array" direction="return" lower="0" upper="1"/>

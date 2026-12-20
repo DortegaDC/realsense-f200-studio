@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "realsense-f200-studio"
-version = "1.0.1"
+version = "2.0.0"
 description = "Desktop viewer and camera-free Python API for Intel RealSense F200 recordings"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"

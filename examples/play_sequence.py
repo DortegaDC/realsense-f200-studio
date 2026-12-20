@@ -1,4 +1,4 @@
-"""Play one stream from an F200 recording folder in an OpenCV window."""
+"""Play one stream from an F200 recording in an OpenCV window."""
 
 import argparse
 from pathlib import Path
@@ -8,9 +8,8 @@ import cv2
 from f200_studio import Sequence
 
 
-
 DEFAULT_SEQUENCE = (
-    Path(__file__).resolve().parent / "data" / "sequences" / "synthetic-motion"
+    Path(__file__).resolve().parent / "data" / "synthetic-motion.f200video"
 )
 STREAMS = {
     "RGB": "get_rgb",
@@ -27,7 +26,7 @@ def main():
         nargs="?",
         type=Path,
         default=DEFAULT_SEQUENCE,
-        help="Recording directory (defaults to the bundled synthetic sample).",
+        help="Recording file (defaults to the bundled synthetic sample).",
     )
     parser.add_argument(
         "--stream",

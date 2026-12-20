@@ -1,7 +1,5 @@
 """Camera-free, OpenCV-style access to F200 recordings and saved shots."""
 
-import csv
-import json
 from pathlib import Path
 from typing import Iterator
 
@@ -9,24 +7,44 @@ import cv2
 import numpy as np
 
 from .camera import colorize_depth
-from .xyz import validate_intrinsics, xyz_lab_image
+from .color_alignment import ColorAlignment
+from .contours import LIGHT_COLOR, contour_segments, draw_contours, draw_segments
+from .depth_view import DepthView
+from .measure import Measurement, measure_extremes, measure_point
+from .point_cloud import PointCloud, available_colorings, create_point_cloud
+from .storage import (
+    Container,
+    check_version,
+    decode_image,
+    frame_name,
+    parse_timestamps,
+)
+from .xyz import pixel_rays, validate_intrinsics, xyz_lab_image
 
 
 class Frame:
-    """One image set from a recording or a saved Shot folder.
+    """One image set from a recording or a saved shot.
 
-    Construct a standalone frame with ``Frame(path_to_shot)``. Image getters
+    Construct a standalone frame with ``Frame("name.f200shot")``; shot folders
+    from version 1.0 also work. Image getters
     return OpenCV-compatible NumPy arrays, or ``None`` when that stream is
     unavailable. RGB, XYZ, and depth previews use OpenCV's BGR channel order.
     Raw depth is returned unchanged as a uint16 array in camera units.
     """
 
-    def __init__(self, directory: str | Path) -> None:
-        self.directory = Path(directory).expanduser().resolve()
-        metadata_path = self.directory / "metadata.json"
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        if not isinstance(metadata, dict):
-            raise ValueError("Shot metadata must be a JSON object.")
+    def __init__(self, path: str | Path) -> None:
+        container = Container(path)
+        try:
+            self.path = container.path
+            self._load(container)
+        finally:
+            container.close()
+
+    def _load(self, container):
+        if container.has("recording.json"):
+            raise ValueError("This is a recording, not a shot. Open it with Sequence.")
+        metadata = container.read_metadata("metadata.json")
+        check_version(metadata)
 
         files = metadata.get("files", {})
         if not isinstance(files, dict):
@@ -34,23 +52,23 @@ class Frame:
         self.metadata = metadata
         self._images = {
             "rgb": self._read_optional_image(
-                files, ("rgb",), ("rgb.png",), cv2.IMREAD_COLOR
+                container, files, ("rgb",), ("rgb.png",), cv2.IMREAD_COLOR
             ),
             "ir": self._read_optional_image(
-                files, ("ir", "infrared"), ("ir.png", "infrared.png"),
+                container, files, ("ir", "infrared"), ("ir.png", "infrared.png"),
                 cv2.IMREAD_UNCHANGED,
             ),
             "xyz": self._read_optional_image(
-                files, ("xyz",), ("xyz.png",), cv2.IMREAD_COLOR
+                container, files, ("xyz",), ("xyz.png",), cv2.IMREAD_COLOR
             ),
             "depth_preview": self._read_optional_image(
-                files,
+                container, files,
                 ("depth_preview",),
                 ("depth_preview.png",),
                 cv2.IMREAD_COLOR,
             ),
             "depth_raw": self._read_optional_image(
-                files,
+                container, files,
                 ("depth", "depth_raw"),
                 ("depth.png", "depth_raw.png"),
                 cv2.IMREAD_UNCHANGED,
@@ -58,33 +76,15 @@ class Frame:
         }
         self._initialize_metadata()
 
-    def _read_optional_image(self, files, keys, defaults, mode):
+    @staticmethod
+    def _read_optional_image(container, files, keys, defaults, mode):
         filename = next((files[key] for key in keys if key in files), None)
-        if filename is not None:
-            if not isinstance(filename, str):
-                raise ValueError("Shot image file names must be strings.")
-            candidates = [self._local_path(filename)]
-        else:
-            candidates = [
-                self.directory / name
-                for name in defaults
-                if (self.directory / name).is_file()
-            ]
-
-        for path in candidates:
-            if not path.is_file():
-                continue
-            image = cv2.imread(str(path), mode)
-            if image is None:
-                raise OSError("Could not read image: {}".format(path))
-            return image
+        if filename is not None and not isinstance(filename, str):
+            raise ValueError("Shot image file names must be strings.")
+        for name in defaults if filename is None else (filename,):
+            if container.has(name):
+                return decode_image(container.read(name), mode, name)
         return None
-
-    def _local_path(self, relative_path):
-        path = (self.directory / relative_path).resolve()
-        if self.directory not in path.parents:
-            raise ValueError("Shot contains an invalid file path.")
-        return path
 
     def _initialize_metadata(self):
         depth_scale = self.metadata.get("depth_scale_m_per_unit")
@@ -121,6 +121,8 @@ class Frame:
             self.depth_intrinsics["height"],
         ) != (self.width, self.height):
             raise ValueError("Depth calibration does not match the frame size.")
+        if self.color_alignment is not None and self.depth_intrinsics is None:
+            raise ValueError("The color calibration needs the depth calibration.")
         self.index = self.metadata.get("frame_index")
         self.timestamp_ms = self.metadata.get("timestamp_ms")
 
@@ -133,11 +135,10 @@ class Frame:
             raise ValueError("Raw depth must be a single-channel uint16 image.")
 
     @classmethod
-    def _from_sequence(
-        cls, images, metadata, index, timestamp_ms=None
-    ):
+    def _from_images(cls, images, metadata, index=None, timestamp_ms=None):
+        """Create a frame from images in memory instead of a shot file."""
         frame = cls.__new__(cls)
-        frame.directory = None
+        frame.path = None
         frame.metadata = metadata
         frame._images = images
         frame.depth_scale_m_per_unit = metadata.get("depth_scale_m_per_unit")
@@ -189,8 +190,16 @@ class Frame:
         """Return the infrared frame as a grayscale OpenCV image, or ``None``."""
         return self._images["ir"]
 
-    def get_depth(self) -> np.ndarray | None:
-        """Return the colorized depth image, or ``None`` if unavailable."""
+    def get_depth(self, view: DepthView | None = None) -> np.ndarray | None:
+        """Return the colorized depth image, or ``None`` if unavailable.
+
+        ``view`` selects the distances to see and their detail. It needs the raw
+        depth, which only some old files lack.
+        """
+        if view is not None and self.can_measure:
+            return view.colorize(
+                self._images["depth_raw"], self.depth_scale_m_per_unit
+            )
         preview = self._images["depth_preview"]
         if preview is not None:
             return preview
@@ -208,6 +217,123 @@ class Frame:
         """
         return self._images["depth_raw"]
 
+    @property
+    def can_measure(self) -> bool:
+        """Whether real distances can be calculated."""
+        return self.has_depth_data and self.depth_scale_m_per_unit is not None
+
+    def measure(self, x: int, y: int) -> Measurement | None:
+        """Return the real distance at a pixel, or ``None`` without valid depth.
+
+        Pixels are those of the infrared, depth, and XYZ images. Use
+        ``measure_color`` for a pixel of the color image.
+        """
+        if not self.can_measure:
+            return None
+        return measure_point(
+            self._images["depth_raw"], self.depth_scale_m_per_unit,
+            self.depth_intrinsics, x, y,
+        )
+
+    def measure_extremes(self) -> tuple[Measurement | None, Measurement | None]:
+        """Return the nearest and the farthest points with valid depth."""
+        if not self.can_measure:
+            return None, None
+        return measure_extremes(
+            self._images["depth_raw"], self.depth_scale_m_per_unit,
+            self.depth_intrinsics,
+        )
+
+    @property
+    def color_alignment(self) -> ColorAlignment | None:
+        """Relation between color and depth pixels, if the file includes it."""
+        data = self.metadata.get("color_alignment")
+        return None if data is None else ColorAlignment(data)
+
+    @property
+    def can_measure_color(self) -> bool:
+        """Whether points can also be measured in the color image."""
+        return (
+            self.can_measure
+            and self.depth_intrinsics is not None
+            and self.color_alignment is not None
+        )
+
+    def measure_color(self, x: int, y: int) -> Measurement | None:
+        """Return the real distance at a pixel of the color image, or ``None``.
+
+        ``x`` and ``y`` of the result are the matching pixel of the depth image.
+        """
+        if not self.can_measure_color:
+            return None
+        pixel = self.color_alignment.depth_position(
+            x, y, self._images["depth_raw"], self.depth_scale_m_per_unit,
+            self.depth_intrinsics,
+        )
+        return None if pixel is None else self.measure(*pixel)
+
+    def color_position(self, measurement: Measurement) -> tuple[int, int] | None:
+        """Return where a measured point is in the color image, if visible."""
+        if not self.can_measure_color:
+            return None
+        return self.color_alignment.color_position(
+            measurement.x, measurement.y, measurement.depth_mm / 1000.0,
+            self.depth_intrinsics,
+        )
+
+    def draw_contours(
+        self, stream: str = "rgb", view: DepthView | None = None
+    ) -> np.ndarray | None:
+        """Return the ``"rgb"`` or ``"ir"`` image with lines of equal distance.
+
+        ``view`` contains the position and the separation of the lines. The result
+        is a BGR copy, or ``None`` when the frame lacks the image or the data to
+        locate the distances in it, as in ``can_measure`` and ``can_measure_color``.
+        """
+        if stream not in ("rgb", "ir"):
+            raise ValueError("Contours can be drawn over rgb or ir.")
+        image = self._images[stream]
+        in_color = stream == "rgb"
+        if image is None or not (self.can_measure_color if in_color else self.can_measure):
+            return None
+        view = view or DepthView()
+        lines = (
+            self._images["depth_raw"], self.depth_scale_m_per_unit,
+            view.contour_step_mm, view.contour_at_mm,
+        )
+        if not in_color:
+            image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+            draw_contours(image, *lines, LIGHT_COLOR)
+            return image
+        image = image.copy()
+        segments = contour_segments(*lines)
+        ray_x, ray_y = map(segments.interpolate, pixel_rays(self.depth_intrinsics))
+        # Both ends of a piece are at the distance of its line.
+        depth_m = np.repeat(segments.distance_mm[:, None] / 1000.0, 2, axis=1)
+        x, y = self.color_alignment.project(ray_x, ray_y, depth_m)
+        draw_segments(image, x, y, segments.is_main, LIGHT_COLOR)
+        return image
+
+    @property
+    def point_cloud_colorings(self) -> tuple[str, ...]:
+        """Colorings that ``get_point_cloud`` accepts; empty without raw depth."""
+        return available_colorings(self)
+
+    def get_point_cloud(
+        self, coloring: str = "plain", view: DepthView | None = None, step: int = 1
+    ) -> PointCloud | None:
+        """Return the 3D points in millimeters, or ``None`` without raw depth.
+
+        ``coloring`` is ``"plain"``, ``"image"`` (color camera), ``"infrared"``,
+        ``"distance"``, or ``"xyz"`` (a color for each position, as in ``get_xyz``).
+        ``view`` selects the distances to include, and ``step`` uses one of every few
+        pixels. Without the camera calibration, the shape is
+        only approximate.
+        """
+        if not self.can_measure:
+            return None
+        return create_point_cloud(self, coloring, view, step)
+
     def get_xyz(self) -> np.ndarray | None:
         """Return the saved or reconstructed XYZ-to-Lab image, or ``None``."""
         image = self._images["xyz"]
@@ -222,21 +348,38 @@ class Frame:
 
 
 class Sequence:
-    """Read an F200 recording folder without a camera or RealSense SDK.
+    """Read an F200 recording without a camera or RealSense SDK.
+
+    Open a file with ``Sequence("name.f200video")``; recording folders from
+    version 1.0 also work.
 
     ``get_frame`` uses zero-based indexing. ``read`` returns
     ``(success, Frame | None)`` and advances to the next frame, matching the
     familiar OpenCV ``VideoCapture.read`` pattern.
     """
 
-    def __init__(self, directory: str | Path) -> None:
-        self.directory = Path(directory).expanduser().resolve()
-        metadata_path = self.directory / "recording.json"
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        if not isinstance(metadata, dict) or not metadata.get("complete"):
-            raise ValueError("This folder does not contain a completed recording.")
-        if metadata.get("format_version") != 1:
-            raise ValueError("This recording format is not supported.")
+    def __init__(self, path: str | Path) -> None:
+        self._closed = False
+        self._captures = {}
+        self._container = Container(path)
+        self.path = self._container.path
+        try:
+            self._load()
+        except BaseException:
+            self.close()
+            raise
+
+    def _load(self):
+        container = self._container
+        if container.has("metadata.json"):
+            raise ValueError("This is a shot, not a recording. Open it with Frame.")
+        metadata = container.read_metadata("recording.json")
+        self._version = check_version(metadata)
+        if self._version == 1:
+            if not container.is_folder:
+                raise ValueError("Extract this 1.0 recording to a folder to open it.")
+            if not metadata.get("complete"):
+                raise ValueError("This folder does not contain a completed recording.")
 
         self.frame_count = self._positive_int(metadata, "frames")
         self.width = self._positive_int(metadata, "width")
@@ -258,55 +401,50 @@ class Sequence:
         ) != (self.width, self.height):
             raise ValueError("Depth calibration does not match the recording size.")
 
+        if metadata.get("color_alignment") is not None:
+            ColorAlignment(metadata["color_alignment"])  # Reject damaged data.
         metadata["depth_intrinsics"] = self.depth_intrinsics
         metadata["depth_scale_m_per_unit"] = self.depth_scale_m_per_unit
-        files = metadata.get("files")
+        self.metadata = metadata
+        self._position = 0
+        self._timestamps = {}
+        if self._version == 1:
+            self._load_version_1(metadata.get("files"))
+        elif container.has("timestamps.csv"):
+            self._timestamps = parse_timestamps(container.read("timestamps.csv"))
+
+    def _load_version_1(self, files):
+        """Open the separate videos used by version 1.0 recording folders."""
         required_files = ("rgb", "infrared", "depth_preview", "depth_raw")
         if not isinstance(files, dict) or not all(
             isinstance(files.get(key), str) for key in required_files
         ):
             raise ValueError("The recording file list is invalid.")
+        self._depth_directory = self._container.local_path(files["depth_raw"])
+        if not self._depth_directory.is_dir():
+            raise OSError("The raw depth folder is missing.")
 
-        self.metadata = metadata
-        self._position = 0
-        self._closed = False
-        self._captures = {}
-        self._depth_directory = self._local_path(files["depth_raw"])
-        self._timestamps = {}
         timestamps_file = files.get("timestamps")
         if timestamps_file is not None:
             if not isinstance(timestamps_file, str):
                 raise ValueError("The timestamps file name must be a string.")
-            path = self._local_path(timestamps_file)
-            if path.is_file():
-                self._timestamps = self._read_timestamps(path)
+            if self._container.has(timestamps_file):
+                self._timestamps = parse_timestamps(
+                    self._container.read(timestamps_file)
+                )
 
-        try:
-            for stream, key in (
-                ("rgb", "rgb"),
-                ("ir", "infrared"),
-                ("depth_preview", "depth_preview"),
-            ):
-                path = self._local_path(files[key])
-                if not path.is_file():
-                    raise OSError("Recording video is missing: {}".format(path))
-                capture = cv2.VideoCapture(str(path))
-                if not capture.isOpened():
-                    capture.release()
-                    raise OSError("Could not open recording video: {}".format(path))
-                self._captures[stream] = capture
-
-            if not self._depth_directory.is_dir():
-                raise OSError("The raw depth folder is missing.")
-        except (OSError, ValueError, cv2.error):
-            self.close()
-            raise
-
-    def _local_path(self, relative_path):
-        path = (self.directory / relative_path).resolve()
-        if self.directory not in path.parents:
-            raise ValueError("Recording contains an invalid file path.")
-        return path
+        for stream, key in (
+            ("rgb", "rgb"),
+            ("ir", "infrared"),
+            ("depth_preview", "depth_preview"),
+        ):
+            path = self._container.local_path(files[key])
+            if not path.is_file():
+                raise OSError("Recording video is missing: {}".format(path))
+            capture = cv2.VideoCapture(str(path))
+            self._captures[stream] = capture
+            if not capture.isOpened():
+                raise OSError("Could not open recording video: {}".format(path))
 
     @staticmethod
     def _positive_int(metadata, key):
@@ -339,6 +477,11 @@ class Sequence:
         return self.width, self.height
 
     @property
+    def timestamps_ms(self) -> dict[int, float]:
+        """Capture time of each frame, in milliseconds from the start."""
+        return dict(self._timestamps)
+
+    @property
     def position(self) -> int:
         """Index of the next frame returned by ``read``."""
         return self._position
@@ -353,60 +496,65 @@ class Sequence:
         if not isinstance(index, int) or index < 0 or index >= self.frame_count:
             return None
 
-        rgb = self._read_video("rgb", index)
-        infrared = self._read_video("ir", index)
-        if infrared.ndim == 3:
-            infrared = cv2.cvtColor(infrared, cv2.COLOR_BGR2GRAY)
-        depth_preview = self._read_video("depth_preview", index)
+        if self._version == 1:
+            images = self._read_version_1(index)
+        else:
+            images = {
+                stream: self._read_image(frame_name(stream, index), mode)
+                for stream, mode in (
+                    ("rgb", cv2.IMREAD_COLOR),
+                    ("ir", cv2.IMREAD_GRAYSCALE),
+                    ("depth", cv2.IMREAD_UNCHANGED),
+                )
+            }
+            images["depth_raw"] = images.pop("depth")
+            images["depth_preview"] = None
+        images["xyz"] = None
 
-        depth_path = self._depth_directory / "frame_{:08d}.png".format(index)
-        depth = None
-        if depth_path.is_file():
-            depth = cv2.imread(str(depth_path), cv2.IMREAD_UNCHANGED)
-            if depth is None:
-                raise OSError("Could not read raw depth: {}".format(depth_path))
-            if depth.dtype != np.uint16 or depth.ndim != 2:
-                raise ValueError("Raw depth must be a single-channel uint16 image.")
-            if depth.shape != (self.height, self.width):
-                raise ValueError("Raw depth does not match the recording size.")
-
-        images = {
-            "rgb": rgb,
-            "ir": infrared,
-            "depth_preview": depth_preview,
-            "depth_raw": depth,
-            "xyz": None,
-        }
-        return Frame._from_sequence(
+        depth = images["depth_raw"]
+        if depth is not None and (depth.dtype != np.uint16 or depth.ndim != 2):
+            raise ValueError("Raw depth must be a single-channel uint16 image.")
+        if any(
+            image is not None and image.shape[:2] != (self.height, self.width)
+            for image in images.values()
+        ):
+            raise ValueError("An image does not match the recording size.")
+        return Frame._from_images(
             images, self.metadata, index, self._timestamps.get(index)
         )
 
+    def _read_image(self, name, mode):
+        return decode_image(self._container.read(name), mode, name)
+
+    def _read_version_1(self, index):
+        infrared = self._read_video("ir", index)
+        if infrared.ndim == 3:
+            infrared = cv2.cvtColor(infrared, cv2.COLOR_BGR2GRAY)
+        depth = None
+        path = self._depth_directory / "frame_{:08d}.png".format(index)
+        if path.is_file():
+            depth = decode_image(path.read_bytes(), cv2.IMREAD_UNCHANGED, path)
+        return {
+            "rgb": self._read_video("rgb", index),
+            "ir": infrared,
+            "depth_raw": depth,
+            # The preview is calculated from the raw depth when available.
+            "depth_preview": (
+                self._read_video("depth_preview", index) if depth is None else None
+            ),
+        }
+
     def _read_video(self, stream, index):
         capture = self._captures[stream]
-        capture.set(cv2.CAP_PROP_POS_FRAMES, index)
+        # Seeking is much slower than reading the next frame in order.
+        if round(capture.get(cv2.CAP_PROP_POS_FRAMES)) != index:
+            capture.set(cv2.CAP_PROP_POS_FRAMES, index)
         success, frame = capture.read()
         if not success or frame is None:
             raise OSError(
                 "Could not read frame {} from the {} stream.".format(index, stream)
             )
-        if frame.shape[1] != self.width or frame.shape[0] != self.height:
-            raise ValueError("A video frame does not match the recording size.")
         return frame
-
-    @staticmethod
-    def _read_timestamps(path):
-        timestamps = {}
-        with path.open("r", newline="", encoding="utf-8") as timestamps_file:
-            for row in csv.DictReader(timestamps_file):
-                try:
-                    index = int(row["frame"])
-                    elapsed_ms = float(row["elapsed_ms"])
-                except (KeyError, TypeError, ValueError) as exc:
-                    raise ValueError("The recording timestamps are invalid.") from exc
-                if index < 0 or not np.isfinite(elapsed_ms) or elapsed_ms < 0:
-                    raise ValueError("The recording timestamps are invalid.")
-                timestamps[index] = elapsed_ms
-        return timestamps
 
     def read(self) -> tuple[bool, Frame | None]:
         """Return ``(success, frame)`` and advance the sequential read position."""
@@ -442,12 +590,13 @@ class Sequence:
             raise RuntimeError("The sequence is closed.")
 
     def close(self) -> None:
-        """Release OpenCV video handles. Safe to call more than once."""
+        """Release the recording file. Safe to call more than once."""
         if self._closed:
             return
         for capture in self._captures.values():
             capture.release()
         self._captures.clear()
+        self._container.close()
         self._closed = True
 
     def __enter__(self):
@@ -457,3 +606,25 @@ class Sequence:
     def __exit__(self, exc_type, exc_value, traceback):
         _ = (exc_type, exc_value, traceback)
         self.close()
+
+
+def open_file(path: str | Path) -> Frame | Sequence:
+    """Open a shot or a recording, whichever the file contains.
+
+    Return a ``Frame`` for a shot and a ``Sequence`` for a recording.
+    """
+    container = Container(path)
+    try:
+        if container.has("recording.json"):
+            kind = Sequence
+        elif container.has("metadata.json"):
+            kind = Frame
+        else:
+            raise ValueError(
+                "{} is damaged or is not an F200 Studio file.".format(
+                    container.path.name
+                )
+            )
+    finally:
+        container.close()
+    return kind(path)

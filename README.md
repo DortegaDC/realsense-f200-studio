@@ -5,15 +5,18 @@ F200 streams and recordings, plus a Python API for reading saved frames and
 sequences. The playback application and API do **not** require a camera, camera
 drivers, or the legacy RealSense SDK.
 
-The Git repository name I recommend is **`realsense-f200-studio`**; the
-application is named **F200 Studio**.
-
 ## What it can do
 
-- View RGB, infrared, depth, and XYZ/Lab visualizations one at a time.
+- View color, infrared, depth, and 3D, one at a time.
+- See small depth differences around any distance, with contour lines.
+- Turn, move, and zoom a 3D point cloud, with or without colors.
+- Adjust the depth and color settings of the camera, with an explanation of each.
+- Use it in Spanish or English.
+- Measure real distances: nearest, farthest, or at the mouse pointer.
 - Record a camera session and replay it, including pausing and moving by frame.
-- Save the currently displayed frame as a shot containing RGB, IR, XYZ, and
-  the original uint16 depth data when available.
+- Save each recording (`.f200video`) or shot (`.f200shot`) as a single file that
+  includes the original uint16 depth data.
+- Export recordings as ordinary AVI videos, and import 1.0 folders.
 - Read shots and recordings through the camera-independent `Frame` and
   `Sequence` Python API.
 - Run the included synthetic examples without F200 hardware.
@@ -23,17 +26,23 @@ application is named **F200 Studio**.
 Requirements: 64-bit Windows 10 or later. You do **not** need to install Python.
 
 1. Download the stable version:
-   [F200 Studio 1.0.1 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v1.0.1.zip).
+   [F200 Studio 2.0.0 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v2.0.0.zip).
    Extract the whole folder.
 2. Double-click [`Run F200 Studio.bat`](<Run F200 Studio.bat>).
+3. To try it without a camera, select **Archivo > Abrir** (Ctrl+O) and open a file from
+   `examples\data`. The app starts in Spanish; **Ver > Idioma > English** changes it.
 
 The first launch needs an internet connection: it downloads a private copy of
 Python and the app's components into `.runtime`, inside the same folder. Later
 launches work offline. You can move or rename the folder, or copy it complete to
 another computer, without reinstalling anything.
 
+**If you used version 1.0:** select **File > Import version 1.0 folders** and choose
+the folder that contains your recordings. The originals are not changed. Version 1.0
+cannot open the files of 2.0.
+
 To use a camera, its Intel driver must also be installed. If it is missing,
-**View** offers to install it; see
+**Start camera** offers to install it; see
 [camera support](docs/USER_GUIDE.md#camera-support).
 
 To install and launch manually instead, with your own Python 3.11 (3.12 works for
@@ -47,8 +56,8 @@ python -m pip install -e .
 python -m f200_studio
 ```
 
-In the application, select **Load Video** and choose a recording folder, or
-select **Load Shot** and choose a saved shot folder. Sample data is in
+In the application, select **File > Open** to open a recording or a shot; the camera
+and its driver are not needed for this. Sample data is in
 [`examples/data/`](examples/data/). To run the desktop application from the
 installed command instead, use `f200-studio`.
 
@@ -57,17 +66,17 @@ installed command instead, use `f200-studio`.
 ```python
 from f200_studio import Frame, Sequence
 
-frame = Frame(r"examples\data\shots\synthetic-motion-shot")
+frame = Frame(r"examples\data\synthetic-motion.f200shot")
 print(frame.has_rgb, frame.has_depth)
 rgb = frame.get_rgb()                 # OpenCV image (BGR)
 depth = frame.get_depth_data()        # NumPy uint16 depth values
 
-sequence = Sequence(r"examples\data\sequences\synthetic-motion")
+sequence = Sequence(r"examples\data\synthetic-motion.f200video")
 print(sequence.frame_count, sequence.width, sequence.height)
 ok, first_frame = sequence.read()     # Similar to cv2.VideoCapture.read()
 ```
 
-The API works with saved folders and does not import the RealSense binding.
+The API works with saved files and does not import the RealSense binding.
 See the two visual Python examples and notebooks:
 
 - [Show a single shot](examples/show_frame.py) and
@@ -76,7 +85,7 @@ See the two visual Python examples and notebooks:
   [play_sequence.ipynb](examples/play_sequence.ipynb)
 - [API guide](docs/API_GUIDE.md)
 - [UML class diagram](docs/uml/f200_api_classes.png) and
-  [editable UML model](docs/uml/f200_api_classes.xmi)
+  [editable UML model](docs/uml/f200_api_classes.xmi) of the classes that read files
 
 The bundled sample data is synthetic, clearly labeled as such, and contains
 no footage of a person or real camera capture.

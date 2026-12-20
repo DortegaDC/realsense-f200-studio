@@ -9,6 +9,8 @@
 *.xmi text eol=lf
 *.avi binary
 *.png binary
+*.f200video binary
+*.f200shot binary
 *.dll binary
 *.pyd binary
 *.h text eol=lf

@@ -1,5 +1,7 @@
 """Utilities to deproject F200 depth and visualize XYZ in CIE Lab."""
 
+from functools import lru_cache
+
 import numpy as np
 
 
@@ -17,8 +19,11 @@ def serialize_intrinsics(intrinsics):
     }
 
 
-def validate_intrinsics(intrinsics):
-    """Validate and normalize camera intrinsics loaded from JSON."""
+def validate_intrinsics(intrinsics, models=(0, 2)):
+    """Validate and normalize camera intrinsics loaded from JSON.
+
+    ``models`` are the librealsense distortion models that can be used.
+    """
     required = ("width", "height", "ppx", "ppy", "fx", "fy", "model", "coeffs")
     if not isinstance(intrinsics, dict) or not all(
         key in intrinsics for key in required
@@ -40,7 +45,7 @@ def validate_intrinsics(intrinsics):
     values = (ppx, ppy, fx, fy, *coeffs)
     if width <= 0 or height <= 0 or not all(np.isfinite(value) for value in values):
         raise ValueError("Camera calibration contains out-of-range values.")
-    if fx <= 0 or fy <= 0 or model not in (0, 2) or len(coeffs) != 5:
+    if fx <= 0 or fy <= 0 or model not in models or len(coeffs) != 5:
         raise ValueError("Camera calibration or distortion model is invalid.")
     return {
         "width": width,
@@ -52,6 +57,62 @@ def validate_intrinsics(intrinsics):
         "model": model,
         "coeffs": coeffs,
     }
+
+
+@lru_cache(maxsize=4)
+def _pixel_rays(width, height, ppx, ppy, fx, fy, model, coeffs):
+    """Return X and Y at 1 m for every pixel; equal for all frames of a camera."""
+    u, v = np.meshgrid(
+        np.arange(width, dtype=np.float32),
+        np.arange(height, dtype=np.float32),
+    )
+    x = (u - ppx) / fx
+    y = (v - ppy) / fy
+
+    # The F200 uses Inverse Brown-Conrady (model 2); match
+    # librealsense's rs_deproject_pixel_to_point implementation.
+    if model == 2:
+        radius_squared = x * x + y * y
+        factor = (
+            1.0
+            + coeffs[0] * radius_squared
+            + coeffs[1] * radius_squared**2
+            + coeffs[4] * radius_squared**3
+        )
+        x_undistorted = (
+            x * factor
+            + 2.0 * coeffs[2] * x * y
+            + coeffs[3] * (radius_squared + 2.0 * x * x)
+        )
+        y_undistorted = (
+            y * factor
+            + 2.0 * coeffs[3] * x * y
+            + coeffs[2] * (radius_squared + 2.0 * y * y)
+        )
+        x, y = x_undistorted, y_undistorted
+    return x, y
+
+
+def _calibration(intrinsics):
+    """Return the intrinsics as the arguments of the cached functions."""
+    keys = ("width", "height", "ppx", "ppy", "fx", "fy", "model")
+    return (*(intrinsics[key] for key in keys), tuple(intrinsics["coeffs"]))
+
+
+def pixel_rays(intrinsics):
+    """Return X and Y of every pixel when its depth is 1."""
+    return _pixel_rays(*_calibration(intrinsics))
+
+
+def ray_lengths(intrinsics):
+    """Return the distance to the camera of every pixel when its depth is 1."""
+    return _ray_lengths(*_calibration(intrinsics))
+
+
+@lru_cache(maxsize=4)
+def _ray_lengths(*calibration):
+    x, y = _pixel_rays(*calibration)
+    return np.sqrt(x * x + y * y + 1.0)
 
 
 def xyz_lab_image(depth, depth_scale_m_per_unit, intrinsics):
@@ -82,51 +143,13 @@ def xyz_lab_image(depth, depth_scale_m_per_unit, intrinsics):
     if depth.shape != (height, width):
         raise ValueError("Depth resolution does not match the camera calibration.")
 
-    fx = float(intrinsics["fx"])
-    fy = float(intrinsics["fy"])
-    ppx = float(intrinsics["ppx"])
-    ppy = float(intrinsics["ppy"])
-    model = int(intrinsics["model"])
-    coeffs = np.asarray(intrinsics["coeffs"], dtype=np.float32)
-    if fx <= 0 or fy <= 0 or coeffs.shape != (5,):
-        raise ValueError("Camera calibration is invalid.")
-    if model not in (0, 2):
-        raise ValueError(
-            "Distortion model {} cannot be deprojected.".format(model)
-        )
-
-    u, v = np.meshgrid(
-        np.arange(width, dtype=np.float32),
-        np.arange(height, dtype=np.float32),
-    )
-    x = (u - ppx) / fx
-    y = (v - ppy) / fy
-
-    # The F200 uses Inverse Brown-Conrady (model 2); match
-    # librealsense's rs_deproject_pixel_to_point implementation.
-    if model == 2:
-        radius_squared = x * x + y * y
-        factor = (
-            1.0
-            + coeffs[0] * radius_squared
-            + coeffs[1] * radius_squared**2
-            + coeffs[4] * radius_squared**3
-        )
-        x_undistorted = (
-            x * factor
-            + 2.0 * coeffs[2] * x * y
-            + coeffs[3] * (radius_squared + 2.0 * x * x)
-        )
-        y_undistorted = (
-            y * factor
-            + 2.0 * coeffs[3] * x * y
-            + coeffs[2] * (radius_squared + 2.0 * y * y)
-        )
-        x, y = x_undistorted, y_undistorted
+    fx, fy = intrinsics["fx"], intrinsics["fy"]
+    ppx, ppy = intrinsics["ppx"], intrinsics["ppy"]
+    ray_x, ray_y = pixel_rays(intrinsics)
 
     z = depth.astype(np.float32) * float(depth_scale_m_per_unit)
-    x = x * z
-    y = y * z
+    x = ray_x * z
+    y = ray_y * z
 
     # Fixed spatial ranges ensure equal XYZ coordinates keep the same color
     # across frames and recordings.

@@ -43,10 +43,23 @@ Notebook with `jupyter notebook`.
 src/f200_studio/
   api.py             Frame and Sequence public API
   camera.py          Depth colors and camera library setup
+  live_camera.py     LiveCamera: images and settings of the connected camera
+  camera_settings.py Camera settings and their explanations
   driver.py          Intel driver download and installation
   _camera/           Bundled librealsense and pyrealsense
-  gui.py             Tkinter desktop application
-  recording.py       Sequence and shot persistence
+  gui.py             F200App: the main window and its commands
+  measure.py         Real distances and nearest and farthest points
+  depth_view.py      DepthView: distances and colors
+  contours.py        Contour lines
+  point_cloud.py     3D points of a frame and their colors
+  color_alignment.py Relation between color and depth pixels
+  player.py          Player: playback clock and position
+  ui/                Widgets, dialogs, and background tasks of the window
+  i18n.py            Spanish translation
+  preferences.py     Language, layout, and recent files (settings.json)
+  recording.py       Frame recording
+  storage.py         Single-file format for recordings and shots
+  convert.py         Import of 1.0 folders and AVI export
   xyz.py             XYZ/Lab visualization helpers
   __main__.py        python -m f200_studio entry point
 examples/
@@ -58,9 +71,34 @@ docs/uml/            API class diagram and editable UML/XMI model
 tests/               Camera-free tests
 ```
 
-Local `native/` SDK checkouts, `.runtime/`, `drivers/`, `.venv/`, and personal `grabaciones/` are
+Local `native/` SDK checkouts, `.runtime/`, `drivers/`, `.venv/`, and personal `recordings/` are
 excluded by `.gitignore`; generated synthetic sample data under
 `examples/data/` is intentionally included.
+
+## How the application works
+
+`F200App` connects widgets with classes that know nothing about the interface:
+
+- `LiveCamera` reads the camera, `Player` plays a `Sequence`, and `RecordingWriter`
+  saves images. Each one can be used and debugged alone.
+- All of them provide the image to show as a `Frame`, so the window does not
+  depend on where it comes from.
+- `F200App.mode` is what the window shows: `IDLE`, `LIVE`, `PLAYBACK`, or `SHOT`.
+  `close_source` always returns to `IDLE` before something else is opened.
+- The classes in `ui` do not change the camera or files: they call the functions
+  that `F200App` gives them. `BackgroundTask` runs slow work in a thread.
+- `ImageView` handles the mouse and draws marks. `ui/scenes.py` calculates the image:
+  `FlatScene` for pictures and `CloudScene` for 3D. They do not use Tk, so tests can
+  check them without a window. Add another kind of view as a new scene.
+- `DepthView` is shared by the depth image, the point cloud, and `ViewOptions`.
+- While recording, the window skips drawing an image after a slow one, so that no
+  image is lost (`_must_skip_drawing`).
+- `LiveCamera` loads the camera library when it is created. Nothing else may
+  import it, because the app must work without the driver and the camera.
+
+Write interface texts in English inside `tr("...")` and add the Spanish text to
+`i18n.py`; a test checks that none is missing or unused. To add a camera setting,
+add it to `CAMERA_SETTINGS`.
 
 ## Examples and synthetic sample data
 
@@ -78,16 +116,19 @@ not camera footage. No camera is accessed while generating or displaying it.
 ## Versions and branches
 
 - `main` contains the stable version that users download.
-- `develop` contains work on the next version, 2.0.
+- `develop` contains work on the next version.
 - Tags such as `v1.0.0` mark published versions and are never moved.
 
-Fix a 1.x problem on `main`, publish it as `v1.0.1`, and merge `main` into
-`develop`. When 2.0 is ready, merge `develop` into `main` and tag it `v2.0.0`.
+Fix a problem of the published version on `main`, publish it as `v2.0.1`, and merge
+`main` into `develop`. When the next version is ready, update the version and the
+download link in `README.md`, merge `develop` into `main`, and tag it.
 
-Recordings and shots store a `format_version` in their JSON file; 1.0 writes
-version 1. If 2.0 changes how files are saved, write `format_version` 2 and keep
-the version 1 reader so existing files still open. Version 1.0 rejects recordings
-with a newer format.
+Recordings and shots store a `format_version` in their JSON file, and the app version
+that created them in `software`. The app version is `__version__` in `__init__.py`; keep
+`pyproject.toml` equal. Version 1.0 wrote
+folders with version 1; 2.0 writes single files with version 2 and still reads
+version 1. The 1.0 samples in `tests/data/v1` check this: do not regenerate them.
+If the format changes again, increase the version and keep the older readers.
 
 ## Launcher and camera components
 

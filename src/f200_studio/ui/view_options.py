@@ -136,20 +136,39 @@ class ViewOptions(ttk.Frame):
             button.pack(side=tk.LEFT, padx=(self._px(6), self._px(10)))
             self._measure_buttons.append(button)
             Tooltip([button], lambda key=key: self._measure_help(key), self._px(320))
+        contours = ttk.Checkbutton(
+            row, text=tr("Contour lines"), variable=self._contours,
+            command=self._change_marks,
+        )
+        contours.pack(side=tk.LEFT, padx=(self._px(6), 0))
+        self._measure_buttons.append(contours)
+        Tooltip(
+            [contours],
+            lambda: self._help_or_reason(
+                tr("Lines that join the points at the same distance, like on a map.")
+            ),
+            self._px(320),
+        )
 
     def _measure_help(self, key):
+        return self._help_or_reason(
+            "{}\n\n{}".format(
+                tr(
+                    "Real distance from the camera, in millimeters. It is updated with "
+                    "every image."
+                ),
+                tr("Key {}", key),
+            )
+        )
+
+    def _help_or_reason(self, text):
+        """Return the explanation, or why distances cannot be used."""
         if self._measure_buttons[0].instate(["disabled"]):
             return tr(
                 "This file does not include the data needed to measure in this image. "
                 "Try Infrared or Depth."
             )
-        return "{}\n\n{}".format(
-            tr(
-                "Real distance from the camera, in millimeters. It is updated with "
-                "every image."
-            ),
-            tr("Key {}", key),
-        )
+        return text
 
     def _build_cloud_row(self, on_look):
         self._cloud_row = row = self._add_row()
@@ -217,15 +236,6 @@ class ViewOptions(ttk.Frame):
             self._add_choice(
                 row, self._mode, value, label, self._change_mode, explanation
             )
-        contours = ttk.Checkbutton(
-            row, text=tr("Contour lines"), variable=self._contours,
-            command=self._change_marks,
-        )
-        contours.pack(side=tk.LEFT, padx=(self._px(14), 0))
-        Tooltip(
-            [contours],
-            tr("Lines that join the points at the same distance, like on a map."),
-        )
         self._hide_button = hide = ttk.Checkbutton(
             row, text=tr("Hide the rest"), variable=self._hide_outside,
             command=self._change_marks,
@@ -316,7 +326,7 @@ class ViewOptions(ttk.Frame):
             (self._cloud_row, in_cloud),
             (self._range_row, in_depth),
             (self._window_row, in_depth and self._view.mode == WINDOW),
-            (self._contour_row, in_depth and self._view.contours),
+            (self._contour_row, self._view.contours),
         ):
             row.pack_forget()
             if shown:

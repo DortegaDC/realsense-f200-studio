@@ -117,10 +117,6 @@ distances receive the colors:
 | **Window** | See small differences around one distance. Click an object or move **Distance**, and reduce **Depth** to see more detail |
 | **Fixed scale** | Compare images: each distance from 200 to 1200 mm always has the same color |
 
-- **Contour lines** joins the points at the same distance, like on a map. They do not
-  depend on the window: **Position** is the distance of the main line, in magenta, and
-  **Separation** the distance between one line and the next. After clicking a bar, the
-  arrow keys adjust it.
 - **Hide the rest** removes what is outside the window or the fixed scale. Otherwise,
   it is gray.
 
@@ -160,7 +156,12 @@ on, and work live and with recordings and shots, until you clear them:
 - **Distance at the pointer** (D) shows the distance to what is under the mouse, as
   you move it.
 
-The distance is the straight line from the depth camera to the point. Each measurement
+**Contour lines**, beside them, joins the points at the same distance, like on a map.
+They can be shown over any image. **Position** is the distance of the main line, in
+magenta, and **Separation** the distance between one line and the next. After clicking
+a bar, the arrow keys adjust it. The lines use the distance forward from the camera.
+
+The measured distance is the straight line from the depth camera to the point. Each measurement
 uses the median of 5 x 5 points, and the nearest and farthest points ignore isolated
 errors and the edges of objects.
 
@@ -170,7 +171,8 @@ that older files do not include; measure those files in the other images.
 ### Other commands
 
 - **File > Export video (AVI)** saves the selected image type of the open recording
-  as an ordinary video for other programs. Depth uses the selected options. The 3D
+  as an ordinary video for other programs. It includes the contour lines, and
+  depth uses the selected options. The 3D
   view cannot be exported.
 - **File > Import version 1.0 folders** converts a recording or shot folder from
   version 1.0, or every one inside a folder. The originals are not changed, and

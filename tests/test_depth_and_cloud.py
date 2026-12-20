@@ -94,6 +94,28 @@ def test_contours_have_their_own_position_and_separation():
         assert main == pytest.approx([460], abs=0.5)
 
 
+def test_contours_are_located_in_the_camera_images():
+    frame = scene_frame()  # The box at 400 mm is in front of a wall at 800 mm.
+    view = DepthView(contour_step_mm=1000, contour_at_mm=600)  # Only its outline.
+
+    def outline(image):
+        rows, columns = np.nonzero((image == MAIN_CONTOUR_COLOR).all(axis=2))
+        return rows.min(), rows.max(), columns.min(), columns.max()
+
+    assert outline(frame.draw_contours("ir", view)) == pytest.approx(
+        (200, 280, 300, 380), abs=4
+    )
+    # In the color image, the box is larger and moves to the left.
+    corners = [
+        frame.color_position(frame.measure(*corner)) for corner in ((303, 203), (376, 276))
+    ]
+    top, bottom, left, right = outline(frame.draw_contours("rgb", view))
+    assert (left, top) == pytest.approx(corners[0], abs=8)
+    assert abs(bottom - corners[1][1]) <= 8 and right >= corners[1][0] - 8
+    assert (frame.get_rgb()[:, :, 2] == 200).all()  # The original does not change.
+    assert scene_frame(aligned=False).draw_contours("rgb", view) is None
+
+
 def test_image_without_depth_is_black():
     empty = np.zeros((4, 4), np.uint16)
     for mode in ("auto", "window", "fixed"):

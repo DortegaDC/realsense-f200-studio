@@ -366,8 +366,8 @@ class F200App:
             return
         # Depth colors are calculated here, only when they are shown.
         image = {
-            "RGB": self.frame.get_rgb,
-            "IR": self.frame.get_ir,
+            "RGB": lambda: self._camera_image("rgb", self.frame.get_rgb()),
+            "IR": lambda: self._camera_image("ir", self.frame.get_ir()),
             "Depth": lambda: self.frame.get_depth(self.depth_view),
         }[key]()
         if image is None:
@@ -377,6 +377,13 @@ class F200App:
         else:
             self.view.show(image)
         self._show_measurements()
+
+    def _camera_image(self, stream, image):
+        """Add the contour lines to a camera image when they are selected."""
+        if not self.depth_view.contours:
+            return image
+        marked = self.frame.draw_contours(stream, self.depth_view)
+        return image if marked is None else marked
 
     def _show_view_options(self, key):
         """Show the options of the selected image type, and the color scale."""

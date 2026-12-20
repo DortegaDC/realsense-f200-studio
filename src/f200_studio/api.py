@@ -8,7 +8,7 @@ import numpy as np
 
 from .camera import colorize_depth
 from .color_alignment import ColorAlignment
-from .depth_view import DepthView
+from .depth_view import CONTOUR_COLOR, MAIN_CONTOUR_COLOR, DepthView, contour_lines
 from .measure import Measurement, measure_extremes, measure_point
 from .point_cloud import PointCloud, available_colorings, create_point_cloud
 from .storage import (
@@ -279,6 +279,33 @@ class Frame:
             measurement.x, measurement.y, measurement.depth_mm / 1000.0,
             self.depth_intrinsics,
         )
+
+    def draw_contours(
+        self, stream: str = "rgb", view: DepthView | None = None
+    ) -> np.ndarray | None:
+        """Return the ``"rgb"`` or ``"ir"`` image with lines of equal distance.
+
+        ``view`` contains the position and the separation of the lines. The result
+        is a BGR copy, or ``None`` when the frame lacks the image or the data to
+        locate the distances in it, as in ``can_measure`` and ``can_measure_color``.
+        """
+        if stream not in ("rgb", "ir"):
+            raise ValueError("Contours can be drawn over rgb or ir.")
+        image = self._images[stream]
+        in_color = stream == "rgb"
+        if image is None or not (self.can_measure_color if in_color else self.can_measure):
+            return None
+        view = view or DepthView()
+        depth, scale = self._images["depth_raw"], self.depth_scale_m_per_unit
+        image = image.copy() if in_color else cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+        masks = contour_lines(depth, scale, view.contour_step_mm, view.contour_at_mm)
+        for mask, color in zip(masks, (CONTOUR_COLOR, MAIN_CONTOUR_COLOR)):
+            if in_color:
+                mask = self.color_alignment.depth_mask_in_color(
+                    mask, depth, scale, self.depth_intrinsics, image.shape[:2]
+                )
+            image[mask] = color
+        return image
 
     @property
     def point_cloud_colorings(self) -> tuple[str, ...]:

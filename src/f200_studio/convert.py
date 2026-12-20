@@ -206,7 +206,7 @@ def export_video(
 
     The video uses the average captured frame rate, so its duration matches the
     recording. ``depth_view`` is a ``DepthView`` with the distances to show in the
-    depth stream.
+    depth stream, and the contour lines to add to rgb, ir, or depth.
     """
     if stream not in EXPORT_STREAMS:
         raise ValueError("Unknown stream: {}".format(stream))
@@ -227,7 +227,11 @@ def export_video(
                 if stream == "depth":
                     image = frame.get_depth(depth_view)
                 else:
-                    image = EXPORT_STREAMS[stream](frame)
+                    image = None
+                    if stream != "xyz" and depth_view and depth_view.contours:
+                        image = frame.draw_contours(stream, depth_view)
+                    if image is None:
+                        image = EXPORT_STREAMS[stream](frame)
                 if image is None:
                     raise ValueError(
                         "{} is not available in this recording.".format(stream.upper())

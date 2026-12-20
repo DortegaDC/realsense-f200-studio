@@ -65,6 +65,25 @@ class ColorAlignment:
             )
         return x * camera["fx"] + camera["ppx"], y * camera["fy"] + camera["ppy"]
 
+    def depth_mask_in_color(self, mask, depth, depth_scale, depth_intrinsics, size):
+        """Return which color pixels show the depth pixels selected in ``mask``.
+
+        ``size`` is the (height, width) of the color image.
+        """
+        rows, columns = np.nonzero(mask)
+        ray_x, ray_y = pixel_rays(depth_intrinsics)
+        x, y = self.project(
+            ray_x[rows, columns], ray_y[rows, columns],
+            depth[rows, columns] * float(depth_scale),
+        )
+        visible = (x > -0.5) & (x < size[1] - 0.5) & (y > -0.5) & (y < size[0] - 0.5)
+        found = np.zeros(size, np.uint8)
+        found[
+            np.round(y[visible]).astype(np.intp), np.round(x[visible]).astype(np.intp)
+        ] = 1
+        # The color image has more detail: join the points that were separated.
+        return cv2.morphologyEx(found, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)) > 0
+
     def color_position(self, x, y, depth_m, depth_intrinsics):
         """Return the color pixel of a depth pixel, or None outside the image."""
         ray_x, ray_y = pixel_rays(depth_intrinsics)

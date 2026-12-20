@@ -9,6 +9,7 @@ AUTO, WINDOW, FIXED = "auto", "window", "fixed"
 # Working range of the F200, used by the fixed scale.
 FIXED_RANGE_MM = (200.0, 1200.0)
 MAIN_CONTOUR_COLOR = (255, 0, 255)  # BGR; the palette does not contain it.
+CONTOUR_COLOR = (0, 220, 255)  # Over the color and infrared images.
 
 # The colors of ``colorize_depth``, from near (blue) to far (red).
 PALETTE = cv2.applyColorMap(

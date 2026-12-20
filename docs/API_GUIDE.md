@@ -75,6 +75,9 @@ view.contour_step_mm = 5   # Separation of the others
 image = frame.get_depth(view)  # OpenCV image (BGR)
 ```
 
+`frame.draw_contours("rgb", view)` draws those lines over the color image, and `"ir"`
+over the infrared one.
+
 The modes are `"auto"`, `"window"`, and `"fixed"` (200 to 1200 mm). With
 `hide_outside=True`, the other distances are black instead of gray.
 

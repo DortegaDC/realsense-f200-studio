@@ -1,11 +1,13 @@
 """Depth ranges, point clouds, and the positions of the 3D view."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from f200_studio import DepthView, Frame, Sequence, export_video
+from f200_studio.depth_view import MAIN_CONTOUR_COLOR
 from f200_studio.ui.scenes import CLOUD_BACKGROUND, CloudScene, FlatScene
 
 DATA = Path(__file__).resolve().parents[1] / "examples" / "data"
@@ -72,13 +74,24 @@ def test_fixed_scale_keeps_the_color_of_each_distance():
     assert (near[0, 1] == far[0, 0]).all()
 
 
-def test_contours_follow_the_distance():
+def test_contours_have_their_own_position_and_separation():
     ramp = depth_of(np.tile(np.linspace(400, 500, 640), (480, 1)))
-    view = DepthView("window", 450, 100, contours=True)
-    assert view.range_of(ramp, SCALE).contour_step_mm == 10
-    plain = DepthView("window", 450, 100).colorize(ramp, SCALE)
-    lines = (view.colorize(ramp, SCALE) != plain).any(axis=2)
-    assert 8 <= np.count_nonzero(lines[240]) <= 11
+
+    def line_positions(view):
+        """Return the distance of every line and of the main one."""
+        plain = replace(view, contours=False).colorize(ramp, SCALE)
+        image = view.colorize(ramp, SCALE)
+        every = np.flatnonzero((image[240] != plain[240]).any(axis=1))
+        main = np.flatnonzero((image[240] == MAIN_CONTOUR_COLOR).all(axis=1))
+        return [np.linspace(400, 500, 640)[columns] for columns in (every, main)]
+
+    for mode in ("auto", "window", "fixed"):  # The same lines with any colors.
+        view = DepthView(
+            mode, 450, 100, contours=True, contour_step_mm=25, contour_at_mm=460
+        )
+        every, main = line_positions(view)
+        assert every == pytest.approx([410, 435, 460, 485], abs=0.5)
+        assert main == pytest.approx([460], abs=0.5)
 
 
 def test_image_without_depth_is_black():

@@ -8,8 +8,7 @@ import numpy as np
 AUTO, WINDOW, FIXED = "auto", "window", "fixed"
 # Working range of the F200, used by the fixed scale.
 FIXED_RANGE_MM = (200.0, 1200.0)
-CONTOUR_STEPS_MM = (1, 2, 5, 10, 20, 50, 100, 200)
-CONTOURS_PER_VIEW = 10
+MAIN_CONTOUR_COLOR = (255, 0, 255)  # BGR; the palette does not contain it.
 
 # The colors of ``colorize_depth``, from near (blue) to far (red).
 PALETTE = cv2.applyColorMap(
@@ -19,11 +18,10 @@ PALETTE = cv2.applyColorMap(
 
 @dataclass(frozen=True)
 class DepthRange:
-    """Distances that receive colors, and separation of the contour lines."""
+    """Distances that receive colors."""
 
     near_mm: float
     far_mm: float
-    contour_step_mm: float | None = None
 
 
 @dataclass
@@ -39,13 +37,19 @@ class DepthView:
     - ``"fixed"``: always the working range of the camera, to compare images.
 
     Distances outside a window or the fixed range are gray, or disappear with
-    ``hide_outside``. ``contours`` adds lines of equal distance, like a map.
+    ``hide_outside``.
+
+    ``contours`` adds lines of equal distance, like a map, in any mode. The main one,
+    in another color, is at ``contour_at_mm``, and there is another one every
+    ``contour_step_mm`` before and after it.
     """
 
     mode: str = AUTO
     center_mm: float = 500.0
     width_mm: float = 100.0
     contours: bool = False
+    contour_step_mm: float = 20.0
+    contour_at_mm: float = 500.0
     hide_outside: bool = False
 
     def range_of(self, depth, depth_scale):
@@ -63,15 +67,7 @@ class DepthView:
                 return None
             limits = np.percentile(sample, (2, 98)) * depth_scale * 1000.0
             near, far = float(limits[0]), float(limits[1])
-        return DepthRange(near, far, self._contour_step(far - near))
-
-    def _contour_step(self, span_mm):
-        if not self.contours:
-            return None
-        return next(
-            (step for step in CONTOUR_STEPS_MM if step * CONTOURS_PER_VIEW >= span_mm),
-            CONTOUR_STEPS_MM[-1],
-        )
+        return DepthRange(near, far)
 
     def outside(self, depth, depth_scale):
         """Return which points are outside the range, or None in automatic mode."""
@@ -89,9 +85,12 @@ class DepthView:
         if limits is None:
             return np.zeros((*depth.shape, 3), np.uint8)
         image = self._color_table(limits, depth_scale)[depth]
-        if contours and limits.contour_step_mm is not None:
-            lines = contour_lines(depth, depth_scale, limits.contour_step_mm)
+        if contours and self.contours:
+            lines, main = contour_lines(
+                depth, depth_scale, self.contour_step_mm, self.contour_at_mm
+            )
             image[lines] //= 4
+            image[main] = MAIN_CONTOUR_COLOR
         return image
 
     def _color_table(self, limits, depth_scale):
@@ -117,17 +116,35 @@ class DepthView:
 
 def smooth_depth(depth):
     """Return depth as float32 with less noise; points without depth do not count."""
+    values = depth.astype(np.float32)
     valid = (depth > 0).astype(np.float32)
-    total = cv2.GaussianBlur(depth.astype(np.float32), (0, 0), 1.5)
-    weight = cv2.GaussianBlur(valid, (0, 0), 1.5)
-    return np.where(depth > 0, total / np.maximum(weight, 1e-6), 0)
+    total = cv2.GaussianBlur(values, (9, 9), 1.5)
+    weight = cv2.GaussianBlur(valid, (9, 9), 1.5)
+    return total / np.maximum(weight, np.float32(1e-6)) * valid
 
 
-def contour_lines(depth, depth_scale, step_mm):
-    """Return the pixels where the distance passes a multiple of ``step_mm``."""
-    level = (smooth_depth(depth) * (depth_scale * 1000.0 / step_mm)).astype(np.int32)
+def contour_lines(depth, depth_scale, step_mm, at_mm):
+    """Return two masks: the pixels of every contour line, and of the main one.
+
+    The space is divided into layers of ``step_mm``, and a line is where two
+    neighboring pixels are in different layers. One of the limits is ``at_mm``.
+    """
+    distance = smooth_depth(depth) * np.float32(depth_scale * 1000.0)
+    # Whole layers are added to avoid negative numbers, which round differently.
+    before = int(at_mm // step_mm) + 1
+    start = at_mm - before * step_mm
+    layer = ((distance - np.float32(start)) * np.float32(1.0 / step_mm)).astype(np.int32)
+    # Neighbors are compared as small numbers, which is several times faster.
+    beyond = (layer >= before).view(np.uint8)
+    layer = layer.astype(np.uint8)
     valid = depth > 0
-    lines = np.zeros(depth.shape, bool)
-    lines[:, :-1] = (level[:, :-1] != level[:, 1:]) & valid[:, :-1] & valid[:, 1:]
-    lines[:-1] |= (level[:-1] != level[1:]) & valid[:-1] & valid[1:]
-    return lines
+    both_across = valid[:, :-1] & valid[:, 1:]
+    both_down = valid[:-1] & valid[1:]
+
+    def borders(values):
+        lines = np.zeros(depth.shape, bool)
+        lines[:, :-1] = (values[:, :-1] != values[:, 1:]) & both_across
+        lines[:-1] |= (values[:-1] != values[1:]) & both_down
+        return lines
+
+    return borders(layer), borders(beyond)

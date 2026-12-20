@@ -15,6 +15,10 @@ WIDTHS_MM = (
     5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200, 250, 300, 400, 500,
     750, 1000,
 )
+CONTOUR_STEPS_MM = (
+    1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200,
+)
+CONTOUR_POSITIONS_MM = tuple(range(150, 2001))
 
 
 @dataclass
@@ -99,6 +103,7 @@ class ViewOptions(ttk.Frame):
         self._build_cloud_row(on_look)
         self._build_range_row()
         self._build_window_row()
+        self._build_contour_row()
         self._image_type = None
         self._show_rows()
 
@@ -236,7 +241,7 @@ class ViewOptions(ttk.Frame):
 
     def _build_window_row(self):
         self._window_row = row = self._add_row()
-        self._add_title(row, "")
+        self._add_title(row, tr("Window"))
         self._center = ValueSlider(
             row, self._px, tr("Distance"), CENTERS_MM, self._change_center
         )
@@ -258,6 +263,36 @@ class ViewOptions(ttk.Frame):
         )
         self._center.set(self._view.center_mm)
         self._width.set(self._view.width_mm)
+
+    def _build_contour_row(self):
+        self._contour_row = row = self._add_row()
+        self._add_title(row, tr("Contours"))
+        position = ValueSlider(
+            row, self._px, tr("Position"), CONTOUR_POSITIONS_MM,
+            self._change_contour_position,
+        )
+        separation = ValueSlider(
+            row, self._px, tr("Separation"), CONTOUR_STEPS_MM,
+            self._change_contour_step,
+        )
+        for slider in (position, separation):
+            slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, self._px(12)))
+        Tooltip(
+            position.hover_widgets,
+            tr(
+                "Distance of the main line, in magenta. Move it to see which points "
+                "are at that distance. The arrow keys move it 1 mm."
+            ),
+        )
+        Tooltip(
+            separation.hover_widgets,
+            tr(
+                "Millimeters between one line and the next. With very few, the lines "
+                "can be camera noise."
+            ),
+        )
+        position.set(self._view.contour_at_mm)
+        separation.set(self._view.contour_step_mm)
 
     # ----- State -----
 
@@ -281,6 +316,7 @@ class ViewOptions(ttk.Frame):
             (self._cloud_row, in_cloud),
             (self._range_row, in_depth),
             (self._window_row, in_depth and self._view.mode == WINDOW),
+            (self._contour_row, in_depth and self._view.contours),
         ):
             row.pack_forget()
             if shown:
@@ -311,6 +347,7 @@ class ViewOptions(ttk.Frame):
     def _change_marks(self):
         self._view.contours = self._contours.get()
         self._view.hide_outside = self._hide_outside.get()
+        self._show_rows()
         self._on_change()
 
     def _change_center(self, value):
@@ -319,4 +356,12 @@ class ViewOptions(ttk.Frame):
 
     def _change_width(self, value):
         self._view.width_mm = float(value)
+        self._on_change()
+
+    def _change_contour_position(self, value):
+        self._view.contour_at_mm = float(value)
+        self._on_change()
+
+    def _change_contour_step(self, value):
+        self._view.contour_step_mm = float(value)
         self._on_change()

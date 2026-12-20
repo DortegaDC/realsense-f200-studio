@@ -98,6 +98,17 @@ SPANISH = {
     "Contour lines": "Curvas de nivel",
     "Lines that join the points at the same distance, like on a map.":
         "Líneas que unen los puntos a la misma distancia, como en un mapa.",
+    "Contours": "Curvas",
+    "Position": "Posición",
+    "Distance of the main line, in magenta. Move it to see which points are at that "
+    "distance. The arrow keys move it 1 mm.":
+        "Distancia de la curva principal, en magenta. Muévela para ver qué puntos "
+        "están a esa distancia. Las flechas del teclado la mueven 1 mm.",
+    "Separation": "Separación",
+    "Millimeters between one line and the next. With very few, the lines can be "
+    "camera noise.":
+        "Milímetros entre una curva y la siguiente. Con muy pocos, las curvas pueden "
+        "ser ruido de la cámara.",
     "Hide the rest": "Ocultar lo demás",
     "Remove what is outside the window or the fixed scale. Otherwise, it is darker.":
         "Quitar lo que queda fuera de la ventana o de la escala fija. Si no, se ve "

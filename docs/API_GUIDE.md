@@ -70,6 +70,8 @@ cameras, as in older files.
 from f200_studio import DepthView
 
 view = DepthView("window", center_mm=450, width_mm=40, contours=True)
+view.contour_at_mm = 450   # Main line, in magenta
+view.contour_step_mm = 5   # Separation of the others
 image = frame.get_depth(view)  # OpenCV image (BGR)
 ```
 

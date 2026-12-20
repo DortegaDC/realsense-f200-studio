@@ -117,7 +117,10 @@ distances receive the colors:
 | **Window** | See small differences around one distance. Click an object or move **Distance**, and reduce **Depth** to see more detail |
 | **Fixed scale** | Compare images: each distance from 200 to 1200 mm always has the same color |
 
-- **Contour lines** joins the points at the same distance, like on a map.
+- **Contour lines** joins the points at the same distance, like on a map. They do not
+  depend on the window: **Position** is the distance of the main line, in magenta, and
+  **Separation** the distance between one line and the next. After clicking a bar, the
+  arrow keys adjust it.
 - **Hide the rest** removes what is outside the window or the fixed scale. Otherwise,
   it is gray.
 

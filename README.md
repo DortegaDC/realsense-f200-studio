@@ -14,7 +14,7 @@ application is named **F200 Studio**.
 - Record a camera session and replay it, including pausing and moving by frame.
 - Save each recording (`.f200video`) or shot (`.f200shot`) as a single file that
   includes the original uint16 depth data.
-- Export recordings as ordinary AVI videos, and open or convert 1.0 folders.
+- Export recordings as ordinary AVI videos, and import 1.0 folders.
 - Read shots and recordings through the camera-independent `Frame` and
   `Sequence` Python API.
 - Run the included synthetic examples without F200 hardware.

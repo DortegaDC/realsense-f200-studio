@@ -22,13 +22,16 @@ saved frame (`.f200shot`). Each one is a single file. The samples under
 
 ## Files
 
+Recordings, shots, and imported files are saved in the `recordings` folder inside
+the app's folder, so they move with it. **When you replace the app with a newer
+download, copy that folder to the new one.**
+
 `.f200video` and `.f200shot` files are ordinary ZIP files: to see what is inside,
 copy the file and change the extension of the copy to `.zip`. Version 1.0 cannot
 open them.
 
-While recording, frames are kept in a folder ending in `.partial` next to the
-chosen file. It disappears when the recording is saved. If the app or computer
-stops unexpectedly, select **Convert Folder** and choose that folder to recover the
+While recording, frames are kept there in a folder ending in `.partial`. It disappears when the recording is saved. If the app or computer
+stops unexpectedly, select **Import 1.0 Folders** and choose that folder to recover the
 recorded frames.
 
 ## Camera support
@@ -66,14 +69,17 @@ license does not allow the driver to be republished.
 - **Load Video**: select and play a previously recorded sequence.
 - **Load Shot**: select and display a previously saved shot. Switch
   image type to view its available RGB, IR, Depth, or XYZ image.
-- **REC**: choose a file name and start recording. Select **Stop REC** to finish and
-  create the `.f200video` file.
-- **Shot**: save the currently displayed frame as a `.f200shot` file. It preserves
+- **REC**: enter a name and start recording. Select **Stop REC** to finish and create
+  the `.f200video` file.
+- **Shot**: enter a name to save the currently displayed frame as a `.f200shot` file.
+  It preserves
   the original uint16 depth values.
 - **Export Video (AVI)**: save the selected image type of the open recording as an
   ordinary video for other programs.
-- **Open Folder** and **Convert Folder**: open the folders saved by version 1.0, or
-  convert one to a single file. The original folder is not changed.
+- **Import 1.0 Folders**: select a recording or shot folder from version 1.0, or a
+  folder that contains several, to import them all as single files. The originals
+  are not changed, and importing them again does not create duplicates.
+- **Show My Files**: open the `recordings` folder.
 - **Image type**: switch among IR, RGB, Depth, and XYZ while viewing or playing.
 - **Depth**: the display automatically stretches the colors across the valid
   distances in each frame. Colors can therefore vary between frames; invalid

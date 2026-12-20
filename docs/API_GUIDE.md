@@ -1,7 +1,7 @@
 # Python API guide
 
 The public API reads shots with `Frame` and recordings with `Sequence`. It also
-provides `convert_folder` and `export_video`. It does not need a camera.
+provides `convert_folder`, `import_folders`, and `export_video`. It does not need a camera.
 
 ## Install
 
@@ -88,6 +88,15 @@ one to a single file, without changing the original folder:
 from f200_studio import convert_folder
 
 new_file = convert_folder(r"recordings\f200_20261113_201331")
+```
+
+To convert every recording and shot inside a folder:
+
+```python
+from f200_studio import import_folders
+
+result = import_folders(r"D:\old recordings", "recordings")
+print(result.imported, result.already_imported, result.failed)
 ```
 
 `convert_folder` also recovers the `.partial` folder left by an interrupted

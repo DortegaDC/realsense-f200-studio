@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 import pytest
 
-from f200_studio import Frame, Sequence, convert_folder, export_video
+from f200_studio import Frame, Sequence, convert_folder, export_video, import_folders
 from f200_studio.recording import RecordingWriter
 
 
@@ -112,6 +112,33 @@ def test_old_recording_without_calibration_opens_and_converts(tmp_path):
         with Sequence(path) as sequence:
             assert sequence.depth_intrinsics is None
             assert not sequence.get_frame(0).has_xyz
+
+
+def test_import_finds_everything_once_and_never_replaces(tmp_path):
+    source = tmp_path / "old"
+    shutil.copytree(OLD, source)
+    broken = source / "broken"
+    broken.mkdir()
+    (broken / "recording.json").write_text("{}", encoding="utf-8")
+    library = tmp_path / "library"
+    library.mkdir()
+    unrelated = library / "synthetic-motion.f200video"
+    unrelated.write_bytes(b"another file")
+
+    result = import_folders(source, library)
+
+    assert sorted(path.name for path in result.imported) == [
+        "synthetic-depth-shot.f200shot",
+        "synthetic-depth.f200video",
+        "synthetic-motion (2).f200video",
+        "synthetic-motion-shot.f200shot",
+    ]
+    assert [folder for folder, _ in result.failed] == [broken]
+    assert unrelated.read_bytes() == b"another file"
+
+    again = import_folders(source, library)
+    assert again.imported == []
+    assert sorted(again.already_imported) == sorted(result.imported)
 
 
 @pytest.mark.parametrize("stream", ["rgb", "ir", "depth"])

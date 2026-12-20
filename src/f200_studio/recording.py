@@ -124,8 +124,8 @@ class RecordingWriter:
             pack_recording(self.work_dir, self.output_path)
         except (OSError, ValueError) as exc:
             raise OSError(
-                "{}\n\nThe recorded frames are kept in:\n{}\nUse Convert Folder to "
-                "create the recording file from them.".format(exc, self.work_dir)
+                "{}\n\nThe recorded frames are kept in:\n{}\nUse Import 1.0 Folders "
+                "to create the recording file from them.".format(exc, self.work_dir)
             ) from exc
         shutil.rmtree(self.work_dir, ignore_errors=True)
         return self.output_path

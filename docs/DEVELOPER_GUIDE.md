@@ -48,7 +48,7 @@ src/f200_studio/
   gui.py             Tkinter desktop application
   recording.py       Frame recording
   storage.py         Single-file format for recordings and shots
-  convert.py         Conversion of 1.0 folders and AVI export
+  convert.py         Import of 1.0 folders and AVI export
   xyz.py             XYZ/Lab visualization helpers
   __main__.py        python -m f200_studio entry point
 examples/
@@ -60,7 +60,7 @@ docs/uml/            API class diagram and editable UML/XMI model
 tests/               Camera-free tests
 ```
 
-Local `native/` SDK checkouts, `.runtime/`, `drivers/`, `.venv/`, and personal `grabaciones/` are
+Local `native/` SDK checkouts, `.runtime/`, `drivers/`, `.venv/`, and personal `recordings/` are
 excluded by `.gitignore`; generated synthetic sample data under
 `examples/data/` is intentionally included.
 

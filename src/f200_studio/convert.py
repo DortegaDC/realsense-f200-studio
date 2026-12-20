@@ -1,6 +1,7 @@
-"""Convert version 1.0 folders to single files and export ordinary videos."""
+"""Import version 1.0 folders as single files and export ordinary videos."""
 
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
@@ -11,6 +12,7 @@ from .storage import (
     FORMAT_VERSION,
     SHOT_EXTENSION,
     VIDEO_EXTENSION,
+    Container,
     frame_name,
     json_bytes,
     pack_recording,
@@ -76,6 +78,81 @@ def convert_folder(folder, destination=None):
         return pack_recording(folder, destination)
     with Sequence(folder) as sequence:
         return write_archive(destination, _recording_entries(sequence))
+
+
+@dataclass
+class ImportResult:
+    """Outcome of ``import_folders``."""
+
+    imported: list[Path] = field(default_factory=list)
+    already_imported: list[Path] = field(default_factory=list)
+    failed: list[tuple[Path, str]] = field(default_factory=list)
+
+
+def find_folders(source):
+    """Return every recording or shot folder in ``source``, or itself."""
+    found = []
+    for directory, subfolders, files in os.walk(source):
+        if "recording.json" in files or "metadata.json" in files:
+            found.append(Path(directory))
+            subfolders.clear()
+        subfolders.sort()
+    return found
+
+
+def _identity(path, extension):
+    """Return the values that identify one recording or shot."""
+    container = Container(path)
+    try:
+        metadata = container.read_metadata(
+            "recording.json" if extension == VIDEO_EXTENSION else "metadata.json"
+        )
+    finally:
+        container.close()
+    return metadata.get("created_at"), metadata.get("frame_index")
+
+
+def _import_destination(folder, destination_dir):
+    """Return (path, whether this folder was already imported there)."""
+    default = converted_path(folder)
+    identity = _identity(folder, default.suffix)
+    path = destination_dir / default.name
+    number = 2
+    while path.exists():
+        try:
+            if _identity(path, default.suffix) == identity:
+                return path, True
+        except (OSError, ValueError):
+            pass  # Another file uses this name; keep it.
+        path = destination_dir / "{} ({}){}".format(
+            default.stem, number, default.suffix
+        )
+        number += 1
+    return path, False
+
+
+def import_folders(source, destination_dir, progress=lambda done, total: None):
+    """Import every 1.0 recording and shot found in ``source``.
+
+    ``source`` can be one of those folders or any folder that contains them. The
+    originals are not changed, existing files are never replaced, and folders
+    that were already imported are skipped.
+    """
+    destination_dir = Path(destination_dir)
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    result = ImportResult()
+    folders = find_folders(source)
+    for done, folder in enumerate(folders):
+        progress(done, len(folders))
+        try:
+            path, exists = _import_destination(folder, destination_dir)
+            if exists:
+                result.already_imported.append(path)
+            else:
+                result.imported.append(convert_folder(folder, path))
+        except (KeyError, OSError, ValueError, cv2.error) as exc:
+            result.failed.append((folder, str(exc)))
+    return result
 
 
 def _recording_entries(sequence):

@@ -11,7 +11,7 @@ import time
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import cv2
 from PIL import Image, ImageTk
@@ -19,7 +19,7 @@ from PIL import Image, ImageTk
 from .api import Frame, Sequence
 from .camera import colorize_depth, configure_legacy_realsense
 from .driver import is_driver_installed, launch_installer, prepare_installer
-from .convert import convert_folder, converted_path, export_video
+from .convert import export_video, import_folders
 from .recording import RecordingWriter
 from .storage import SHOT_EXTENSION, VIDEO_EXTENSION, save_shot
 from .xyz import serialize_intrinsics, xyz_lab_image
@@ -33,6 +33,8 @@ SETTING_SPECS = (
     ("DepthConfidenceThreshold", "RS_OPTION_F200_CONFIDENCE_THRESHOLD", 6),
 )
 
+# Recordings stay with the app, so its folder can be moved as a whole.
+RECORDINGS_DIR = Path(__file__).resolve().parents[2] / "recordings"
 VIDEO_TYPES = (("F200 recording", "*" + VIDEO_EXTENSION),)
 SHOT_TYPES = (("F200 shot", "*" + SHOT_EXTENSION),)
 
@@ -89,6 +91,7 @@ class F200App:
         self.frame_status = tk.StringVar(value="")
         self._building_settings = False
         self.exporting = False
+        self.importing = False
 
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -307,23 +310,17 @@ class F200App:
 
         files_frame = ttk.LabelFrame(sidebar, text="Files", padding=(8, 7))
         files_frame.pack(fill=tk.X, pady=(10, 0))
+        self.import_button = ttk.Button(
+            files_frame, text="Import 1.0 Folders", command=self.import_old_folders
+        )
+        self.import_button.pack(fill=tk.X)
         self.export_button = ttk.Button(
             files_frame, text="Export Video (AVI)", command=self.export_recording
         )
-        self.export_button.pack(fill=tk.X, pady=(0, 6))
-        ttk.Label(
-            files_frame,
-            text="Folders saved by version 1.0:",
-            style="Muted.TLabel",
-        ).pack(anchor=tk.W, padx=3)
-        folder_buttons = ttk.Frame(files_frame, style="Panel.TFrame")
-        folder_buttons.pack(fill=tk.X, pady=(3, 0))
+        self.export_button.pack(fill=tk.X, pady=6)
         ttk.Button(
-            folder_buttons, text="Open Folder", command=self.load_folder
-        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 3))
-        ttk.Button(
-            folder_buttons, text="Convert Folder", command=self.convert_old_folder
-        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(3, 0))
+            files_frame, text="Show My Files", command=self.show_files
+        ).pack(fill=tk.X)
 
         settings = ttk.LabelFrame(
             sidebar, text="Camera settings (live view)", padding=(8, 7)
@@ -382,7 +379,11 @@ class F200App:
         self.load_button.configure(state=tk.NORMAL)
         self.load_shot_button.configure(state=tk.NORMAL)
         self.record_button.configure(
-            state=tk.NORMAL if self.mode in ("idle", "live") else tk.DISABLED,
+            state=(
+                tk.NORMAL
+                if self.mode in ("idle", "live") and not self.importing
+                else tk.DISABLED
+            ),
             text="Stop REC" if self.recording is not None else "REC",
             style="Danger.TButton" if self.recording is not None else "Accent.TButton",
         )
@@ -392,6 +393,13 @@ class F200App:
         self.previous_button.configure(state=player_state)
         self.play_button.configure(state=player_state)
         self.next_button.configure(state=player_state)
+        self.import_button.configure(
+            state=(
+                tk.DISABLED
+                if self.importing or self.recording is not None
+                else tk.NORMAL
+            )
+        )
         self.export_button.configure(
             state=tk.NORMAL if playback and not self.exporting else tk.DISABLED
         )
@@ -685,28 +693,47 @@ class F200App:
             self._stop_all(complete=False)
             messagebox.showerror("F200 error", str(exc), parent=self.root)
 
-    def _ask_save_path(self, title, extension, types, initial_name, folder=None):
-        """Ask for a destination and make sure it has the right extension."""
-        name = filedialog.asksaveasfilename(
-            parent=self.root,
-            title=title,
-            defaultextension=extension,
-            filetypes=types,
-            initialfile=initial_name,
-            **({"initialdir": str(folder)} if folder else {}),
-        )
-        if not name:
-            return None
-        path = Path(name)
-        if path.suffix.lower() != extension:
-            path = path.with_name(path.name + extension)
-            # The dialog only confirmed replacing the name without extension.
-            if path.exists() and not messagebox.askyesno(
-                title, "{} already exists. Replace it?".format(path.name),
-                parent=self.root,
-            ):
+    def _ask_new_file(self, title, extension, prefix):
+        """Ask only for a name; files are saved in the recordings folder."""
+        name = "{}_{}".format(prefix, datetime.now().strftime("%Y%m%d_%H%M%S"))
+        message = "Name:"
+        while True:
+            name = simpledialog.askstring(
+                title, message, initialvalue=name, parent=self.root
+            )
+            if name is None:
                 return None
-        return path
+            name = name.strip()
+            if name.lower().endswith(extension):
+                name = name[: -len(extension)].rstrip()
+            path = RECORDINGS_DIR / (name + extension)
+            if not name or set(name) & set('<>:"/\\|?*') or not name.isprintable():
+                message = 'Enter a name without any of these: < > : " / \\ | ? *'
+            elif len(name) > 80:
+                message = "Enter a shorter name (up to 80 characters)."
+            elif path.exists():
+                message = "That name is already in use. Enter another one:"
+            else:
+                try:
+                    RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+                except OSError as exc:
+                    messagebox.showerror(title, str(exc), parent=self.root)
+                    return None
+                return path
+
+    def _ask_open_path(self, title, types):
+        options = {"initialdir": str(RECORDINGS_DIR)} if RECORDINGS_DIR.is_dir() else {}
+        return filedialog.askopenfilename(
+            parent=self.root, title=title, filetypes=types, **options
+        )
+
+    def show_files(self):
+        """Open the recordings folder in File Explorer."""
+        try:
+            RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(RECORDINGS_DIR))
+        except OSError as exc:
+            messagebox.showerror("Could not open folder", str(exc), parent=self.root)
 
     def _finish_recording(self, complete=True):
         """Save the current recording and return a status message."""
@@ -728,12 +755,7 @@ class F200App:
             self._update_controls()
             return
 
-        output_path = self._ask_save_path(
-            "Save the recording as",
-            VIDEO_EXTENSION,
-            VIDEO_TYPES,
-            "F200_{}".format(datetime.now().strftime("%Y%m%d_%H%M%S")),
-        )
+        output_path = self._ask_new_file("New recording", VIDEO_EXTENSION, "F200")
         if output_path is None:
             return
 
@@ -816,9 +838,7 @@ class F200App:
             self.player = None
 
     def load_recording(self):
-        path = filedialog.askopenfilename(
-            parent=self.root, title="Select a recording", filetypes=VIDEO_TYPES
-        )
+        path = self._ask_open_path("Select a recording", VIDEO_TYPES)
         if path:
             self._open_recording(path)
 
@@ -850,9 +870,7 @@ class F200App:
         self._playback_frame()
 
     def load_shot(self):
-        path = filedialog.askopenfilename(
-            parent=self.root, title="Select a shot", filetypes=SHOT_TYPES
-        )
+        path = self._ask_open_path("Select a shot", SHOT_TYPES)
         if path:
             self._open_shot(path)
 
@@ -892,55 +910,68 @@ class F200App:
         }
         return {key: image for key, image in images.items() if image is not None}
 
-    def _ask_old_folder(self, title):
-        """Return a folder and its default converted path, or None."""
-        folder = filedialog.askdirectory(
-            parent=self.root, title=title, mustexist=True
+    def import_old_folders(self):
+        """Import 1.0 folders in the background, without changing them."""
+        source = filedialog.askdirectory(
+            parent=self.root,
+            title="Select a 1.0 recording or shot, or a folder that contains them",
+            mustexist=True,
         )
-        if not folder:
-            return None
-        try:
-            return Path(folder), converted_path(folder)
-        except (OSError, ValueError) as exc:
-            messagebox.showerror("Could not open folder", str(exc), parent=self.root)
-            return None
-
-    def _open_path(self, path, extension):
-        if extension == VIDEO_EXTENSION:
-            self._open_recording(path)
-        else:
-            self._open_shot(path)
-
-    def load_folder(self):
-        selection = self._ask_old_folder("Select a recording or shot folder")
-        if selection is not None:
-            folder, default = selection
-            self._open_path(folder, default.suffix)
-
-    def convert_old_folder(self):
-        selection = self._ask_old_folder("Select the folder to convert")
-        if selection is None:
+        if not source:
             return
-        folder, default = selection
-        types = VIDEO_TYPES if default.suffix == VIDEO_EXTENSION else SHOT_TYPES
-        destination = self._ask_save_path(
-            "Save the converted file as",
-            default.suffix,
-            types,
-            default.stem,
-            default.parent,
+        state = {"done": 0, "total": 0, "result": None, "error": None}
+
+        def run():
+            try:
+                state["result"] = import_folders(
+                    source,
+                    RECORDINGS_DIR,
+                    lambda done, total: state.update(done=done, total=total),
+                )
+            except OSError as exc:
+                state["error"] = exc
+
+        self.importing = True
+        self._update_controls()
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        self._wait_for_import(worker, state)
+
+    def _wait_for_import(self, worker, state):
+        if worker.is_alive():
+            self.status.set(
+                "Importing {} of {}...".format(state["done"] + 1, state["total"])
+                if state["total"]
+                else "Looking for recordings and shots..."
+            )
+            self.root.after(200, lambda: self._wait_for_import(worker, state))
+            return
+        self.importing = False
+        self._update_controls()
+        result = state["result"]
+        if result is None:
+            self.status.set("Nothing was imported.")
+            messagebox.showerror("Import", str(state["error"]), parent=self.root)
+            return
+
+        summary = "Imported: {}. Already imported: {}. Failed: {}.".format(
+            len(result.imported), len(result.already_imported), len(result.failed)
         )
-        if destination is None:
+        found = result.imported + result.already_imported
+        if not found and not result.failed:
+            summary = "No 1.0 recordings or shots were found in that folder."
+        self.status.set(summary)
+        if len(found) == 1 and not result.failed and self.mode != "live":
+            if found[0].suffix == VIDEO_EXTENSION:
+                self._open_recording(found[0])
+            else:
+                self._open_shot(found[0])
             return
-        self.status.set("Converting {}...".format(folder))
-        self.root.update_idletasks()
-        try:
-            convert_folder(folder, destination)
-        except (KeyError, OSError, ValueError, cv2.error) as exc:
-            self.status.set("The folder was not converted.")
-            messagebox.showerror("Could not convert folder", str(exc), parent=self.root)
-            return
-        self._open_path(destination, default.suffix)
+        details = "\n".join(
+            "{}: {}".format(folder.name, error) for folder, error in result.failed[:8]
+        )
+        show = messagebox.showwarning if result.failed else messagebox.showinfo
+        show("Import", "\n\n".join(filter(None, (summary, details))), parent=self.root)
 
     def export_recording(self):
         """Export the selected stream of the open recording in the background."""
@@ -948,13 +979,14 @@ class F200App:
             return
         source = self.player.path
         stream = self.image_type.get()
-        destination = self._ask_save_path(
-            "Export {} video as".format(stream),
-            ".avi",
-            (("AVI video", "*.avi"),),
-            "{}_{}".format(source.stem, stream),
+        destination = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Export {} video as".format(stream),
+            defaultextension=".avi",
+            filetypes=(("AVI video", "*.avi"),),
+            initialfile="{}_{}".format(source.stem, stream),
         )
-        if destination is None:
+        if not destination:
             return
         state = {"percent": 0, "error": None}
 
@@ -1231,12 +1263,7 @@ class F200App:
         # Keep the frame shown when Shot was selected while the dialog is open.
         frames = self.current_frames
         frame_index = self.playback_index if self.mode == "playback" else None
-        destination = self._ask_save_path(
-            "Save the shot as",
-            SHOT_EXTENSION,
-            SHOT_TYPES,
-            "Shot_{}".format(datetime.now().strftime("%Y%m%d_%H%M%S")),
-        )
+        destination = self._ask_new_file("New shot", SHOT_EXTENSION, "Shot")
         if destination is None:
             return
 

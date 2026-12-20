@@ -12,8 +12,6 @@ from f200_studio import Sequence
 DEFAULT_SEQUENCE = (
     Path(__file__).resolve().parent / "data" / "sequences" / "synthetic-motion"
 )
-
-DEFAULT_SEQUENCE = Path("C:/Users/david.ortega.delcamp/Desktop/BORRAR/video")
 STREAMS = {
     "RGB": "get_rgb",
     "IR": "get_ir",

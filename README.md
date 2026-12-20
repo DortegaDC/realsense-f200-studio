@@ -23,7 +23,7 @@ application is named **F200 Studio**.
 Requirements: 64-bit Windows 10 or later. You do **not** need to install Python.
 
 1. Download the stable version:
-   [F200 Studio 1.0.0 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v1.0.0.zip).
+   [F200 Studio 1.0.1 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v1.0.1.zip).
    Extract the whole folder.
 2. Double-click [`Run F200 Studio.bat`](<Run F200 Studio.bat>).
 

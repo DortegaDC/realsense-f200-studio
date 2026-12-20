@@ -111,7 +111,7 @@ def write_sequence(name, variant):
     try:
         for index in range(FRAME_COUNT):
             rgb, infrared, depth = make_frame(index, variant)
-            writer.write(rgb, infrared, depth)
+            writer.write(rgb, infrared, depth, elapsed_ms=index * 1000 / FPS)
         completed = True
     finally:
         writer.close(complete=completed)

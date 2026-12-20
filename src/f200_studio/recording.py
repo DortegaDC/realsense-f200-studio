@@ -94,12 +94,13 @@ class RecordingWriter:
             return candidate
         raise OSError("Could not create a new folder in {}.".format(output_dir))
 
-    def write(self, rgb, infrared, depth):
+    def write(self, rgb, infrared, depth, elapsed_ms=None):
         """Save the same frame index for every stream."""
         cv2 = self.cv2
         frame_name = "frame_{:08d}.png".format(self.frames_written)
         depth_path = self.depth_dir / frame_name
-        elapsed_ms = (time.perf_counter() - self.started_at) * 1000.0
+        if elapsed_ms is None:
+            elapsed_ms = (time.perf_counter() - self.started_at) * 1000.0
         if not cv2.imwrite(str(depth_path), depth):
             raise OSError("Could not save raw depth: {}".format(depth_path))
 

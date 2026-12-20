@@ -15,7 +15,7 @@ application is named **F200 Studio**.
 - Turn, move, and zoom a 3D point cloud, with or without colors.
 - Adjust the depth and color settings of the camera, with an explanation of each.
 - Use it in Spanish or English.
-- Measure real distances: nearest, farthest, or any selected point.
+- Measure real distances: nearest, farthest, or at the mouse pointer.
 - Record a camera session and replay it, including pausing and moving by frame.
 - Save each recording (`.f200video`) or shot (`.f200shot`) as a single file that
   includes the original uint16 depth data.

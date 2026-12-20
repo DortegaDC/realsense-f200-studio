@@ -4,12 +4,17 @@ The two cameras are a few centimeters apart, so the same object appears at
 different pixels, and the difference depends on its distance.
 """
 
+import cv2
 import numpy as np
 
 from .xyz import pixel_rays, serialize_intrinsics, validate_intrinsics
 
 # How far from the selected color pixel a depth point can be, in pixels.
 SEARCH_RADIUS = 4.0
+# The search starts with one of every few depth pixels, to be fast enough to follow
+# the mouse.
+COARSE_STEP = 4
+COARSE_RADIUS = 14.0
 
 
 def serialize_alignment(color_intrinsics, extrinsics):
@@ -75,12 +80,25 @@ class ColorAlignment:
     def depth_position(self, color_x, color_y, depth, depth_scale, depth_intrinsics):
         """Return the depth pixel seen at a color pixel, or None without depth."""
         ray_x, ray_y = pixel_rays(depth_intrinsics)
-        rows, columns = np.nonzero(depth)
+
+        def locate(rows, columns):
+            """Return the depth of some pixels and their distance to the color one."""
+            depth_m = depth[rows, columns] * float(depth_scale)
+            x, y = self.project(ray_x[rows, columns], ray_y[rows, columns], depth_m)
+            return depth_m, (x - color_x) ** 2 + (y - color_y) ** 2
+
+        rows, columns = np.nonzero(depth[::COARSE_STEP, ::COARSE_STEP])
+        _, separation = locate(rows * COARSE_STEP, columns * COARSE_STEP)
+        close = separation <= COARSE_RADIUS**2
+        height, width = depth.shape
+        area = np.zeros((-(-height // COARSE_STEP), -(-width // COARSE_STEP)), np.uint8)
+        area[rows[close], columns[close]] = 1
+        area = cv2.dilate(area, np.ones((3, 3), np.uint8))
+        area = area.repeat(COARSE_STEP, axis=0).repeat(COARSE_STEP, axis=1)
+        rows, columns = np.nonzero(area[:height, :width] * (depth > 0))
         if not rows.size:
             return None
-        depth_m = depth[rows, columns] * float(depth_scale)
-        x, y = self.project(ray_x[rows, columns], ray_y[rows, columns], depth_m)
-        separation = (x - color_x) ** 2 + (y - color_y) ** 2
+        depth_m, separation = locate(rows, columns)
         close = np.nonzero(separation <= SEARCH_RADIUS**2)[0]
         if not close.size:
             return None

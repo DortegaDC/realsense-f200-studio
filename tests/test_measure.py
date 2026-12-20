@@ -81,9 +81,8 @@ def test_tracker_follows_movement_but_not_noise():
     assert {(point.x, point.y) for point in again} == {(first.x, first.y)}
     assert 100 <= nearest(100).x < 160
 
-    tracker.show_nearest = False
-    tracker.point = (10, 10)
-    assert list(tracker.measure(frame_with(wall()))) == ["point"]
+    tracker.show_farthest = True
+    assert list(tracker.measure(frame_with(wall()))) == ["nearest", "farthest"]
 
 
 def test_saved_shots_can_be_measured():

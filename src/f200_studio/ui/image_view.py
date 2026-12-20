@@ -33,15 +33,19 @@ class ImageView(tk.Frame):
     scene. Dragging with the left button turns a point cloud.
     ``on_zoom(factor)`` is called when the zoom changes (1 shows it all), and
     ``on_click(x, y)`` with the pixel of the image, or of the depth image in 3D,
-    that was clicked.
+    that was clicked. ``on_hover()`` is called when the pointer moves:
+    ``pointed_pixel`` then returns the pixel below it.
     """
 
-    def __init__(self, master, px, on_zoom, on_click):
+    def __init__(self, master, px, on_zoom, on_click, on_hover):
         # The frame is a border that turns red while recording.
         super().__init__(master, background=BACKGROUND, padx=px(4), pady=px(4))
         self._px = px
         self._on_zoom = on_zoom
         self._on_click = on_click
+        self._on_hover = on_hover
+        self._hover = None  # Position of the pointer while no button is pressed.
+        self._hover_id = None
         self._markers = ()
         self._flat = FlatScene()
         self._cloud = CloudScene()
@@ -70,6 +74,9 @@ class ImageView(tk.Frame):
 
         canvas.bind("<Configure>", lambda event: self._render())
         canvas.bind("<MouseWheel>", self._on_wheel)
+        self._pointer_label = self._create_label(BACKGROUND)
+        canvas.bind("<Motion>", self._move_pointer)
+        canvas.bind("<Leave>", self._leave)
         for button in (1, 2, 3):
             canvas.bind("<ButtonPress-{}>".format(button), self._press)
         canvas.bind("<B1-Motion>", self._drag_left)
@@ -126,6 +133,30 @@ class ImageView(tk.Frame):
         """
         self._markers = tuple(markers)
         self._draw_markers()
+
+    def pointed_pixel(self):
+        """Return the (x, y) pixel under the pointer, or None outside the image."""
+        if self.image is None or self._hover is None:
+            return None
+        return self._scene.pixel_at(*self._hover)
+
+    def set_pointer_text(self, text):
+        """Show a text beside the pointer, or hide it with ``None``."""
+        if text is None or self._hover is None:
+            self._pointer_label.place_forget()
+            self.canvas.configure(cursor="")
+            return
+        label, gap = self._pointer_label, self._px(16)
+        label.configure(text=text)
+        x, y = self._hover
+        # On the side of the pointer that has room.
+        right = x + gap + label.winfo_reqwidth() <= self.canvas.winfo_width()
+        below = y + gap + label.winfo_reqheight() <= self.canvas.winfo_height()
+        label.place(
+            x=x + gap if right else x - gap, y=y + gap if below else y - gap,
+            anchor=(tk.N if below else tk.S) + (tk.W if right else tk.E),
+        )
+        self.canvas.configure(cursor="crosshair")
 
     def set_scale(self, limits):
         """Show the distances of the colors of a ``DepthRange``, or hide them."""
@@ -303,6 +334,10 @@ class ImageView(tk.Frame):
         if canvas.bbox(label)[2] + px(8) > canvas.winfo_width():
             canvas.itemconfigure(label, anchor=tk.E)
             canvas.coords(label, x - px(26), y)
+        # Keep the text inside when the point is at the top or the bottom.
+        margin = px(18)
+        inside = max(margin, min(canvas.winfo_height() - margin, y))
+        canvas.move(label, 0, inside - y)
         x1, y1, x2, y2 = canvas.bbox(label)
         box = canvas.create_rectangle(
             x1 - px(7), y1 - px(3), x2 + px(7), y2 + px(3), fill=BACKGROUND,
@@ -333,6 +368,19 @@ class ImageView(tk.Frame):
         self._render_soon()
         return "break"
 
+    def _move_pointer(self, event):
+        self._hover = (event.x, event.y)
+        if self._hover_id is None:  # Report several movements only once.
+            self._hover_id = self.after_idle(self._report_hover)
+
+    def _report_hover(self):
+        self._hover_id = None
+        self._on_hover()
+
+    def _leave(self, event):
+        self._hover = None
+        self._on_hover()
+
     def _press(self, event):
         self._pointer = (event.x, event.y)
         self._dragged = False
@@ -344,7 +392,10 @@ class ImageView(tk.Frame):
         dx, dy = event.x - self._pointer[0], event.y - self._pointer[1]
         if not self._dragged and max(abs(dx), abs(dy)) < self._px(4):
             return
-        self._dragged = True
+        if not self._dragged:
+            self._dragged = True
+            self._hover = None
+            self._on_hover()  # Hides the distance during the movement.
         self._pointer = (event.x, event.y)
         self.canvas.configure(cursor="fleur")
         action(dx, dy)
@@ -369,3 +420,4 @@ class ImageView(tk.Frame):
         self._pointer = None
         self._dragged = False
         self.canvas.configure(cursor="")
+        self._move_pointer(event)

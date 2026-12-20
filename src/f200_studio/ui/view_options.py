@@ -1,4 +1,4 @@
-"""Options of the depth and 3D views, shown above the image."""
+"""Distances to show and options of the depth and 3D views, above the image."""
 
 import tkinter as tk
 from dataclasses import dataclass
@@ -73,13 +73,18 @@ class ValueSlider(ttk.Frame):
 
 
 class ViewOptions(ttk.Frame):
-    """Change a ``DepthView`` and a ``CloudChoice``.
+    """Select the distances to show, and change a ``DepthView`` and a ``CloudChoice``.
 
-    ``on_change()`` is called after every change, and ``on_look(name)`` to look at
-    the cloud from one of ``CLOUD_VIEWS``.
+    ``measurements`` contains the label, the key, and the variable of each distance;
+    ``on_measure()`` is called when one is selected. ``on_change()`` is called after
+    the other changes, and ``on_look(name)`` to look at the cloud from one of
+    ``CLOUD_VIEWS``.
     """
 
-    def __init__(self, master, px, depth_view, cloud_choice, on_change, on_look):
+    def __init__(
+        self, master, px, depth_view, cloud_choice, measurements, on_measure,
+        on_change, on_look,
+    ):
         super().__init__(master, padding=(px(10), px(6)))
         self._px = px
         self._view = depth_view
@@ -90,10 +95,12 @@ class ViewOptions(ttk.Frame):
         self._hide_outside = tk.BooleanVar(value=depth_view.hide_outside)
         self._coloring = tk.StringVar(value=cloud_choice.coloring)
         self._coloring_buttons = {}
+        self._build_measure_row(measurements, on_measure)
         self._build_cloud_row(on_look)
         self._build_range_row()
         self._build_window_row()
-        self._show_window_row()
+        self._image_type = None
+        self._show_rows()
 
     def _add_row(self):
         return ttk.Frame(self, padding=(0, self._px(2)))
@@ -111,6 +118,33 @@ class ViewOptions(ttk.Frame):
         ttk.Label(row, text=text, style="Muted.TLabel", width=9).pack(side=tk.LEFT)
 
     # ----- Rows -----
+
+    def _build_measure_row(self, measurements, on_measure):
+        row = self._add_row()
+        row.pack(fill=tk.X)
+        self._add_title(row, tr("Measure"))
+        self._measure_buttons = []
+        for label, key, variable in measurements:
+            button = ttk.Checkbutton(
+                row, text=label, variable=variable, command=on_measure
+            )
+            button.pack(side=tk.LEFT, padx=(self._px(6), self._px(10)))
+            self._measure_buttons.append(button)
+            Tooltip([button], lambda key=key: self._measure_help(key), self._px(320))
+
+    def _measure_help(self, key):
+        if self._measure_buttons[0].instate(["disabled"]):
+            return tr(
+                "This file does not include the data needed to measure in this image. "
+                "Try Infrared or Depth."
+            )
+        return "{}\n\n{}".format(
+            tr(
+                "Real distance from the camera, in millimeters. It is updated with "
+                "every image."
+            ),
+            tr("Key {}", key),
+        )
 
     def _build_cloud_row(self, on_look):
         self._cloud_row = row = self._add_row()
@@ -143,7 +177,6 @@ class ViewOptions(ttk.Frame):
 
     def _build_range_row(self):
         self._range_row = row = self._add_row()
-        row.pack(fill=tk.X)
         self._add_title(row, tr("Distances"))
         for value, label, explanation in (
             (
@@ -200,7 +233,7 @@ class ViewOptions(ttk.Frame):
             row, self._px, tr("Distance"), CENTERS_MM, self._change_center
         )
         self._width = ValueSlider(
-            row, self._px, tr("Width"), WIDTHS_MM, self._change_width
+            row, self._px, tr("Depth"), WIDTHS_MM, self._change_width
         )
         for slider in (self._center, self._width):
             slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, self._px(12)))
@@ -213,38 +246,48 @@ class ViewOptions(ttk.Frame):
         )
         Tooltip(
             self._width.hover_widgets,
-            tr("Millimeters that the colors cover. Less width shows more detail."),
+            tr("Millimeters that the colors cover. Less depth shows more detail."),
         )
         self._center.set(self._view.center_mm)
         self._width.set(self._view.width_mm)
 
     # ----- State -----
 
-    def update_state(self, image_type, colorings):
-        """Show the rows of an image type and the colorings that can be used."""
+    def update_state(self, image_type, colorings, can_measure):
+        """Show the rows of an image type and enable what can be used."""
+        for button in self._measure_buttons:
+            button.state(["!disabled" if can_measure else "disabled"])
+        if image_type != self._image_type:
+            self._image_type = image_type
+            self._show_rows()
         if image_type == "3D":
-            if not self._cloud_row.winfo_manager():
-                self._cloud_row.pack(fill=tk.X, before=self._range_row)
             for coloring, button in self._coloring_buttons.items():
                 button.state(["!disabled" if coloring in colorings else "disabled"])
             self._coloring.set(self._choice.usable(colorings))
-        else:
-            self._cloud_row.pack_forget()
 
-    def center_window(self, distance_mm):
-        """Move the window to a distance, if it is being used."""
-        if self._view.mode == WINDOW:
-            self._view.center_mm = distance_mm
-            self._center.set(distance_mm)
-
-    def _show_window_row(self):
-        if self._view.mode == WINDOW:
-            self._window_row.pack(fill=tk.X, after=self._range_row)
-        else:
-            self._window_row.pack_forget()
+    def _show_rows(self):
+        """Show only the rows that apply to the image type and the mode."""
+        in_cloud = self._image_type == "3D"
+        in_depth = in_cloud or self._image_type == "Depth"
+        for row, shown in (
+            (self._cloud_row, in_cloud),
+            (self._range_row, in_depth),
+            (self._window_row, in_depth and self._view.mode == WINDOW),
+        ):
+            row.pack_forget()
+            if shown:
+                row.pack(fill=tk.X)
         # In automatic mode there is nothing outside.
         automatic = self._view.mode == AUTO
         self._hide_button.state(["disabled" if automatic else "!disabled"])
+
+    def center_window(self, distance_mm):
+        """Move the window to a distance and return whether it is being used."""
+        if self._view.mode != WINDOW:
+            return False
+        self._view.center_mm = distance_mm
+        self._center.set(distance_mm)
+        return True
 
     # ----- Changes -----
 
@@ -254,7 +297,7 @@ class ViewOptions(ttk.Frame):
 
     def _change_mode(self):
         self._view.mode = self._mode.get()
-        self._show_window_row()
+        self._show_rows()
         self._on_change()
 
     def _change_marks(self):

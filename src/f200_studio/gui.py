@@ -39,7 +39,7 @@ from .ui.control_bars import LiveBar, PlaybackBar, format_time
 from .ui.image_view import IMAGE_TYPES, ImageView, image_type_label
 from .ui.menu_bar import MenuBar
 from .ui.save_dialog import SaveDialog
-from .ui.theme import BACKGROUND, Theme, create_menu
+from .ui.theme import BACKGROUND, Theme
 from .ui.view_options import CloudChoice, ViewOptions
 from .ui.widgets import Tooltip
 
@@ -50,7 +50,7 @@ APP_TITLE = "F200 Studio {}".format(".".join(__version__.split(".")[:2]))
 
 # Time to draw one image without delaying the recording of the next one.
 MAX_DRAW_S = 0.012
-MARKER_COLORS = {"nearest": "#ff9f43", "farthest": "#4aa8ff", "point": "#5be37d"}
+MARKER_COLORS = {"nearest": "#ff9f43", "farthest": "#4aa8ff"}
 
 
 class Mode(Enum):
@@ -96,6 +96,7 @@ class F200App:
         self.distances = DistanceTracker()
         self.nearest_visible = tk.BooleanVar()
         self.farthest_visible = tk.BooleanVar()
+        self.pointer_visible = tk.BooleanVar()
 
         # How depth and the point cloud are shown.
         self.depth_view = DepthView()
@@ -142,9 +143,16 @@ class F200App:
         self._build_image_tabs(workspace)
         self.view_options = ViewOptions(
             workspace, px, self.depth_view, self.cloud_choice,
+            (
+                (tr("Nearest"), "C", self.nearest_visible),
+                (tr("Farthest"), "L", self.farthest_visible),
+                (tr("Distance at the pointer"), "D", self.pointer_visible),
+            ),
+            on_measure=self.update_measurements,
             on_change=self.show_selected_image,
             on_look=lambda name: self.view.look_from(name),
         )
+        self.view_options.pack(fill=tk.X, pady=(0, px(6)))
         self.bar_area = ttk.Frame(workspace, style="Back.TFrame")
         self.bar_area.pack(side=tk.BOTTOM, fill=tk.X)
         self.live_bar = LiveBar(
@@ -156,7 +164,9 @@ class F200App:
             lambda: self.player.end_seek(),
             self.take_shot,
         )
-        self.view = ImageView(workspace, px, self._show_zoom, self.measure_point)
+        self.view = ImageView(
+            workspace, px, self._show_zoom, self.center_window, self._show_pointer
+        )
         self.view.pack(fill=tk.BOTH, expand=True)
 
         if self.panel_visible.get():
@@ -185,35 +195,8 @@ class F200App:
                 "right button to move. In 3D, drag with the left button to turn."
             ),
         )
-        measure = ttk.Menubutton(tabs, text=tr("Measure"))
-        measure.configure(menu=self._create_measure_menu(measure))
-        measure.pack(side=tk.RIGHT, padx=(0, px(6)))
-        Tooltip(
-            [measure],
-            tr(
-                "Real distance from the camera to the nearest point, the farthest "
-                "point, or any point that you click in the image."
-            ),
-        )
         self.zoom_label = ttk.Label(tabs, style="Muted.TLabel", background=BACKGROUND)
         self.zoom_label.pack(side=tk.RIGHT, padx=px(10))
-
-    def _create_measure_menu(self, parent):
-        menu = create_menu(parent)
-        menu.add_checkbutton(
-            label=tr("Nearest point"), accelerator="C", variable=self.nearest_visible,
-            command=self.update_measurements,
-        )
-        menu.add_checkbutton(
-            label=tr("Farthest point"), accelerator="L", variable=self.farthest_visible,
-            command=self.update_measurements,
-        )
-        menu.add_separator()
-        menu.add_command(
-            label=tr("Remove the selected point"), accelerator="Esc",
-            command=self.clear_point,
-        )
-        return menu
 
     def _mode_changed(self):
         """Show the panel and the bar that apply to the current mode."""
@@ -269,10 +252,10 @@ class F200App:
             ("p", self.toggle_panel),
             ("c", lambda: self._toggle_measurement(self.nearest_visible)),
             ("l", lambda: self._toggle_measurement(self.farthest_visible)),
+            ("d", lambda: self._toggle_measurement(self.pointer_visible)),
         ):
             self._bind_key("<{}>".format(key), action)
             self._bind_key("<{}>".format(key.upper()), action)
-        self._bind_key("<Escape>", self.clear_point)
         for number, key in enumerate(IMAGE_TYPES, 1):
             self._bind_key(
                 "<Key-{}>".format(number), lambda key=key: self.select_image(key)
@@ -331,7 +314,7 @@ class F200App:
             ("1 - 5", tr("Change the image type")),
             ("C", tr("Show the nearest point")),
             ("L", tr("Show the farthest point")),
-            ("Esc", tr("Remove the selected point")),
+            ("D", tr("Show the distance at the pointer")),
             ("F", tr("Fit image to window")),
             ("P", tr("Show or hide the camera panel")),
             ("Ctrl+E", tr("Export the recording as video")),
@@ -396,18 +379,16 @@ class F200App:
         self._show_measurements()
 
     def _show_view_options(self, key):
-        """Show the options of the depth and 3D views, and the color scale."""
-        if key not in ("Depth", "3D"):
-            self.view_options.pack_forget()
-            self.view.set_scale(None)
-            return
-        if not self.view_options.winfo_manager():
-            self.view_options.pack(fill=tk.X, pady=(0, self.px(6)), before=self.view)
+        """Show the options of the selected image type, and the color scale."""
         frame = self.frame
         measurable = frame is not None and frame.can_measure
         colorings = frame.point_cloud_colorings if measurable else ()
-        self.view_options.update_state(key, colorings)
-        in_colors = key == "Depth" or self.cloud_choice.usable(colorings) == "distance"
+        self.view_options.update_state(
+            key, colorings, can_measure=frame is None or self._can_mark_image()
+        )
+        in_colors = key == "Depth" or (
+            key == "3D" and self.cloud_choice.usable(colorings) == "distance"
+        )
         self.view.set_scale(
             self.depth_view.range_of(
                 frame.get_depth_data(), frame.depth_scale_m_per_unit
@@ -452,85 +433,59 @@ class F200App:
 
     def _can_mark_image(self):
         """Return whether depth points can be located in the selected image."""
-        return self.image_type.get() != "RGB" or (
-            self.frame is not None and self.frame.can_measure_color
-        )
+        if self.frame is None or not self.frame.can_measure:
+            return False
+        return self.image_type.get() != "RGB" or self.frame.can_measure_color
 
     def _show_measurements(self):
-        """Measure the current frame again and mark the points."""
-        if (
-            self.frame is None
-            or not self.distances.active
-            or not self._can_mark_image()
-        ):
-            self.view.set_markers(())
-            return
-        names = {
-            "nearest": tr("Nearest"), "farthest": tr("Farthest"), "point": "",
-        }
-        in_color = self.image_type.get() == "RGB"
+        """Measure the current frame again and show the distances."""
         markers = []
-        for name, found in self.distances.measure(self.frame).items():
-            if found is not None:
-                text = "{} {:.0f} mm".format(names[name], found.distance_mm).strip()
-                position = (
-                    self.frame.color_position(found) if in_color else (found.x, found.y)
-                )
+        if self.distances.active and self._can_mark_image():
+            names = {"nearest": tr("Nearest"), "farthest": tr("Farthest")}
+            for name, found in self.distances.measure(self.frame).items():
+                if found is None:
+                    continue
+                position = (found.x, found.y)
+                if self.image_type.get() == "RGB":
+                    position = self.frame.color_position(found)
                 if position is not None:
+                    text = "{} {:.0f} mm".format(names[name], found.distance_mm)
                     markers.append((*position, text, MARKER_COLORS[name]))
-            elif name == "point" and not in_color:
-                text = tr("No depth here")
-                markers.append((*self.distances.point, text, MARKER_COLORS[name]))
         self.view.set_markers(markers)
+        self._show_pointer()
+
+    def _show_pointer(self):
+        """Show the distance to what is under the mouse pointer."""
+        text = None
+        if self.pointer_visible.get() and self._can_mark_image():
+            pixel = self.view.pointed_pixel()
+            if pixel is not None:
+                in_color = self.image_type.get() == "RGB"
+                measure = self.frame.measure_color if in_color else self.frame.measure
+                found = measure(*pixel)
+                text = (
+                    tr("No depth here")
+                    if found is None
+                    else "{:.0f} mm".format(found.distance_mm)
+                )
+        self.view.set_pointer_text(text)
 
     def update_measurements(self):
-        """Apply the nearest and farthest options."""
+        """Apply the options that show distances."""
         self.distances.show_nearest = self.nearest_visible.get()
         self.distances.show_farthest = self.farthest_visible.get()
-        self._select_measurable_image()
+        self._show_measurements()
 
     def _toggle_measurement(self, variable):
         variable.set(not variable.get())
         self.update_measurements()
 
-    def measure_point(self, x, y):
-        """Measure the point of the image that was clicked."""
-        if not self._can_mark_image():
-            self.status.set(
-                tr(
-                    "This file cannot be measured in the color image. Click the point "
-                    "in Infrared, Depth, or XYZ."
-                )
-            )
-            return
-        if self.image_type.get() == "RGB":
-            found = self.frame.measure_color(x, y)
-            if found is None:
-                self.view.show_notice(tr("No depth here"), good=False)
-                return
-            x, y = found.x, found.y
-        # The point is kept as a depth pixel, so it is the same in every image.
-        self.distances.point = (x, y)
-        if self.image_type.get() in ("Depth", "3D"):
+    def center_window(self, x, y):
+        """Look at the distance of the pixel that was clicked."""
+        if self.image_type.get() in ("Depth", "3D") and self._can_mark_image():
             found = self.frame.measure(x, y)
-            if found is not None:
-                self.view_options.center_window(found.depth_mm)
-        self._select_measurable_image()
-
-    def clear_point(self):
-        self.distances.point = None
-        self._show_measurements()
-
-    def _select_measurable_image(self):
-        """Show the measurements, leaving the color image if necessary."""
-        if self.distances.active:
-            if self.frame is not None and not self.frame.can_measure:
-                self.status.set(
-                    tr("This file does not include the data needed to measure.")
-                )
-            elif not self._can_mark_image():
-                self.image_type.set("Depth")
-        self.show_selected_image()
+            if found is not None and self.view_options.center_window(found.depth_mm):
+                self.show_selected_image()
 
     # ----- Opening and closing what is shown -----
 
@@ -552,7 +507,6 @@ class F200App:
         self.frame = None
         self.file_name = None
         self.file_options = {}
-        self.distances.point = None
         self.status.set("")
 
         if player is not None:

@@ -78,33 +78,29 @@ def measure_extremes(depth, depth_scale, intrinsics):
 
 
 class DistanceTracker:
-    """Follow the nearest, farthest, and chosen points from image to image."""
+    """Follow the nearest and farthest points from image to image."""
 
     def __init__(self):
         self.show_nearest = False
         self.show_farthest = False
-        self.point = None  # Chosen (x, y), or None.
         self._previous = {}
 
     @property
     def active(self):
-        return self.show_nearest or self.show_farthest or self.point is not None
+        return self.show_nearest or self.show_farthest
 
     def measure(self, frame):
         """Return the requested measurements of a ``Frame`` by name.
 
-        The names are "nearest", "farthest", and "point". A value is None when
-        there is no valid depth.
+        The names are "nearest" and "farthest". A value is None when there is no
+        valid depth.
         """
         found = {}
-        if self.show_nearest or self.show_farthest:
-            nearest, farthest = frame.measure_extremes()
-            if self.show_nearest:
-                found["nearest"] = self._steady(frame, "nearest", nearest)
-            if self.show_farthest:
-                found["farthest"] = self._steady(frame, "farthest", farthest)
-        if self.point is not None:
-            found["point"] = frame.measure(*self.point)
+        nearest, farthest = frame.measure_extremes()
+        if self.show_nearest:
+            found["nearest"] = self._steady(frame, "nearest", nearest)
+        if self.show_farthest:
+            found["farthest"] = self._steady(frame, "farthest", farthest)
         self._previous = found
         return found
 

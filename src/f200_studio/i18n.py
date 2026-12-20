@@ -103,28 +103,23 @@ SPANISH = {
     "can also click an object in the image.":
         "Distancia en el centro de la ventana, medida hacia delante desde la cámara. "
         "También puedes hacer clic en un objeto de la imagen.",
-    "Width": "Anchura",
-    "Millimeters that the colors cover. Less width shows more detail.":
-        "Milímetros que abarcan los colores. Con menos anchura se ve más detalle.",
+    "Millimeters that the colors cover. Less depth shows more detail.":
+        "Milímetros que abarcan los colores. Con menos profundidad se ve más detalle.",
     # Real distances
     "Measure": "Medir",
     "Nearest": "Más cercano",
     "Farthest": "Más lejano",
-    "Nearest point": "Punto más cercano",
-    "Farthest point": "Punto más lejano",
+    "Distance at the pointer": "Distancia en el ratón",
     "Show the nearest point": "Mostrar el punto más cercano",
     "Show the farthest point": "Mostrar el punto más lejano",
-    "Remove the selected point": "Quitar el punto marcado",
+    "Show the distance at the pointer": "Mostrar la distancia bajo el ratón",
     "No depth here": "Sin datos aquí",
-    "Real distance from the camera to the nearest point, the farthest point, or "
-    "any point that you click in the image.": "Distancia real desde la cámara hasta "
-    "el punto más cercano, el más lejano o el punto de la imagen en el que hagas "
-    "clic.",
-    "This file cannot be measured in the color image. Click the point in Infrared, "
-    "Depth, or XYZ.": "En este archivo no se puede medir sobre la imagen en color. "
-    "Haz clic en el punto en Infrarrojo, Profundidad o XYZ.",
-    "This file does not include the data needed to measure.":
-        "Este archivo no incluye los datos necesarios para medir.",
+    "Real distance from the camera, in millimeters. It is updated with every image.":
+        "Distancia real desde la cámara, en milímetros. Se actualiza con cada imagen.",
+    "This file does not include the data needed to measure in this image. Try "
+    "Infrared or Depth.":
+        "Este archivo no incluye los datos necesarios para medir en esta imagen. "
+        "Prueba en Infrarrojo o Profundidad.",
     # Button explanations
     "Key {}": "Tecla {}",
     "Show everything again (F). Use the wheel to zoom and drag with the right "

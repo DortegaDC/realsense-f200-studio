@@ -110,7 +110,7 @@ distances receive the colors:
 | Option | Use |
 | --- | --- |
 | **Automatic** | See the whole scene. The colors adapt to each image, so the same distance can change color |
-| **Window** | See small differences around one distance. Click an object or move **Distance**, and reduce **Width** to see more detail |
+| **Window** | See small differences around one distance. Click an object or move **Distance**, and reduce **Depth** to see more detail |
 | **Fixed scale** | Compare images: each distance from 200 to 1200 mm always has the same color |
 
 - **Contour lines** joins the points at the same distance, like on a map.
@@ -130,7 +130,6 @@ point, which is longer away from the center of the image.
 | Drag with the left button | Turn |
 | Drag with the right or middle button | Move |
 | Wheel | Zoom at the pointer |
-| Click | Measure that point |
 
 **Front**, **Side**, and **Top** show the visible points from there, centered, and
 **Fit** returns to the start. You can turn and zoom live, while playing, in pause, or with a shot. While the
@@ -145,16 +144,17 @@ and they cannot use the color camera.
 
 ### Real distances
 
-**Measure**, above the image, shows distances in millimeters over the image:
+The **Measure** check boxes, above the image, show distances in millimeters. They stay
+on, and work live and with recordings and shots, until you clear them:
 
-- **Nearest point** (C) and **Farthest point** (L) are found again in every image,
-  so they follow the scene when the camera or the objects move.
-- Click any point of the image to measure it. Its distance is also updated. Press
-  Esc to remove it.
+- **Nearest** (C) and **Farthest** (L) always mark those points. They are found again
+  in every image, so they follow the scene when the camera or the objects move.
+- **Distance at the pointer** (D) shows the distance to what is under the mouse, as
+  you move it.
 
-They also work with recordings and shots. The distance is the straight line from the
-depth camera to the point. Each measurement uses the median of 5 x 5 points, and the
-nearest and farthest points ignore isolated errors and the edges of objects.
+The distance is the straight line from the depth camera to the point. Each measurement
+uses the median of 5 x 5 points, and the nearest and farthest points ignore isolated
+errors and the edges of objects.
 
 The color image comes from another camera. Its points are matched with a calibration
 that older files do not include; measure those files in the other images.
@@ -179,8 +179,7 @@ that older files do not include; measure those files in the other images.
 | Space | Play or pause |
 | Left, right | Previous or next frame |
 | 1 to 5 | Image type |
-| C, L | Show the nearest or the farthest point |
-| Esc | Remove the selected point |
+| C, L, D | Show the nearest point, the farthest point, or the distance at the pointer |
 | F | Show the whole image |
 | P | Show or hide the left panel |
 | Ctrl+E | Export the recording as video |

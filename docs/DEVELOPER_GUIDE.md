@@ -116,11 +116,12 @@ not camera footage. No camera is accessed while generating or displaying it.
 ## Versions and branches
 
 - `main` contains the stable version that users download.
-- `develop` contains work on the next version, 2.0.
+- `develop` contains work on the next version.
 - Tags such as `v1.0.0` mark published versions and are never moved.
 
-Fix a 1.x problem on `main`, publish it as `v1.0.1`, and merge `main` into
-`develop`. When 2.0 is ready, merge `develop` into `main` and tag it `v2.0.0`.
+Fix a problem of the published version on `main`, publish it as `v2.0.1`, and merge
+`main` into `develop`. When the next version is ready, update the version and the
+download link in `README.md`, merge `develop` into `main`, and tag it.
 
 Recordings and shots store a `format_version` in their JSON file, and the app version
 that created them in `software`. The app version is `__version__` in `__init__.py`; keep

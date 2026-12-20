@@ -5,9 +5,6 @@ F200 streams and recordings, plus a Python API for reading saved frames and
 sequences. The playback application and API do **not** require a camera, camera
 drivers, or the legacy RealSense SDK.
 
-The Git repository name I recommend is **`realsense-f200-studio`**; the
-application is named **F200 Studio**.
-
 ## What it can do
 
 - View color, infrared, depth, and 3D, one at a time.
@@ -29,14 +26,20 @@ application is named **F200 Studio**.
 Requirements: 64-bit Windows 10 or later. You do **not** need to install Python.
 
 1. Download the stable version:
-   [F200 Studio 1.0.1 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v1.0.1.zip).
+   [F200 Studio 2.0.0 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v2.0.0.zip).
    Extract the whole folder.
 2. Double-click [`Run F200 Studio.bat`](<Run F200 Studio.bat>).
+3. To try it without a camera, select **Archivo > Abrir** (Ctrl+O) and open a file from
+   `examples\data`. The app starts in Spanish; **Ver > Idioma > English** changes it.
 
 The first launch needs an internet connection: it downloads a private copy of
 Python and the app's components into `.runtime`, inside the same folder. Later
 launches work offline. You can move or rename the folder, or copy it complete to
 another computer, without reinstalling anything.
+
+**If you used version 1.0:** select **File > Import version 1.0 folders** and choose
+the folder that contains your recordings. The originals are not changed. Version 1.0
+cannot open the files of 2.0.
 
 To use a camera, its Intel driver must also be installed. If it is missing,
 **Start camera** offers to install it; see
@@ -82,7 +85,7 @@ See the two visual Python examples and notebooks:
   [play_sequence.ipynb](examples/play_sequence.ipynb)
 - [API guide](docs/API_GUIDE.md)
 - [UML class diagram](docs/uml/f200_api_classes.png) and
-  [editable UML model](docs/uml/f200_api_classes.xmi)
+  [editable UML model](docs/uml/f200_api_classes.xmi) of the classes that read files
 
 The bundled sample data is synthetic, clearly labeled as such, and contains
 no footage of a person or real camera capture.

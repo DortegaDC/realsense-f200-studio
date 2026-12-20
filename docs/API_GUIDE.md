@@ -213,5 +213,8 @@ The scripts and notebooks render images rather than only printing metadata:
 
 ## UML model
 
+The diagram shows how files are read. Measuring, `DepthView`, and the point cloud are
+only described in this guide.
+
 - [Class diagram image](uml/f200_api_classes.png)
 - [Editable XMI model](uml/f200_api_classes.xmi)

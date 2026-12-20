@@ -18,17 +18,26 @@ application is named **F200 Studio**.
   `Sequence` Python API.
 - Run the included synthetic examples without F200 hardware.
 
-## Run without a camera
+## Download and run
 
-Requirements: Windows 10 or later, 64-bit Python 3.11 or 3.12, and Tkinter
-(included with the standard python.org Windows installer).
+Requirements: 64-bit Windows 10 or later. You do **not** need to install Python.
 
-For the easiest launch, double-click [`Run F200 Studio.bat`](<Run F200 Studio.bat>).
-On first use it creates a local virtual environment and installs the app; after
-that it opens the GUI without leaving a console window. An internet connection
-is normally needed on the first launch to download Python dependencies.
+1. Download the stable version:
+   [F200 Studio 1.0.0 (ZIP)](https://github.com/DortegaDC/realsense-f200-studio/archive/refs/tags/v1.0.0.zip).
+   Extract the whole folder.
+2. Double-click [`Run F200 Studio.bat`](<Run F200 Studio.bat>).
 
-To install and launch manually instead:
+The first launch needs an internet connection: it downloads a private copy of
+Python and the app's components into `.runtime`, inside the same folder. Later
+launches work offline. You can move or rename the folder, or copy it complete to
+another computer, without reinstalling anything.
+
+To use a camera, its Intel driver must also be installed. If it is missing,
+**View** offers to install it; see
+[camera support](docs/USER_GUIDE.md#camera-support).
+
+To install and launch manually instead, with your own Python 3.11 (3.12 works for
+everything except the live camera):
 
 ```powershell
 py -3.11 -m venv .venv
@@ -74,11 +83,12 @@ no footage of a person or real camera capture.
 
 ## Hardware and system requirements
 
-Camera-free playback requires only Python, the application dependencies, and
-Tkinter. Live viewing and recording additionally require an F200-supported
-Windows driver and the legacy Intel RealSense SDK/binding. That discontinued
-hardware stack is intentionally optional and is not included in this repository.
-See the [user guide](docs/USER_GUIDE.md) for the distinction and setup notes.
+Camera-free playback needs no driver. Live viewing and recording need an F200 on a
+USB 3.0 port and Intel's driver. The open-source camera library is
+[included](src/f200_studio/_camera/README.md). Intel's proprietary driver is not,
+because its license does not allow this project to redistribute it; the app
+downloads it from Microsoft when needed. See the
+[user guide](docs/USER_GUIDE.md#camera-support).
 
 ## Develop and test
 

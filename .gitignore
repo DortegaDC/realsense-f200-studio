@@ -14,3 +14,10 @@ dist/
 native/
 grabaciones/
 recordings/
+
+# Downloaded by the launcher and the driver installer.
+.runtime/
+drivers/
+
+# Prebuilt camera binding shipped with the app.
+!src/f200_studio/_camera/pyrealsense/*.pyd

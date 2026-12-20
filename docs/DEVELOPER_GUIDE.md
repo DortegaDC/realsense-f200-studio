@@ -8,8 +8,7 @@ For the API, GUI playback, tests, and synthetic examples:
 - 64-bit Python 3.11 or 3.12 (3.11 is the version used for project validation).
 - Tkinter for the desktop application.
 
-The RealSense SDK, camera driver, and `pyrealsense` binding are not required
-unless developing or testing live F200 camera access.
+The Intel camera driver is only required for live F200 camera access.
 
 ## Clone and install
 
@@ -17,7 +16,7 @@ After the repository has been published, clone it and create an isolated
 environment:
 
 ```powershell
-git clone https://github.com/<account>/realsense-f200-studio.git
+git clone https://github.com/DortegaDC/realsense-f200-studio.git
 Set-Location realsense-f200-studio
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -43,7 +42,9 @@ Notebook with `jupyter notebook`.
 ```text
 src/f200_studio/
   api.py             Frame and Sequence public API
-  camera.py          Optional legacy RealSense access
+  camera.py          Depth colors and camera library setup
+  driver.py          Intel driver download and installation
+  _camera/           Bundled librealsense and pyrealsense
   gui.py             Tkinter desktop application
   recording.py       Sequence and shot persistence
   xyz.py             XYZ/Lab visualization helpers
@@ -57,7 +58,7 @@ docs/uml/            API class diagram and editable UML/XMI model
 tests/               Camera-free tests
 ```
 
-Local `native/` SDK checkouts, `.venv/`, and personal `grabaciones/` are
+Local `native/` SDK checkouts, `.runtime/`, `drivers/`, `.venv/`, and personal `grabaciones/` are
 excluded by `.gitignore`; generated synthetic sample data under
 `examples/data/` is intentionally included.
 
@@ -74,32 +75,39 @@ They display their selected streams in OpenCV windows; press **q** to close.
 The short sample media was generated deterministically by the project and is
 not camera footage. No camera is accessed while generating or displaying it.
 
-## Optional legacy camera stack
+## Versions and branches
 
-F200 live capture is separate from the installable camera-free API. The
-repository does not redistribute the discontinued SDK, driver, native
-libraries, or third-party binding. Obtain SDK components from an authorized
-source and verify that they support the F200 and your Windows installation.
+- `main` contains the stable version that users download.
+- `develop` contains work on the next version, 2.0.
+- Tags such as `v1.0.0` mark published versions and are never moved.
 
-The `camera-build` extra installs the build tools used by the legacy binding:
+Fix a 1.x problem on `main`, publish it as `v1.0.1`, and merge `main` into
+`develop`. When 2.0 is ready, merge `develop` into `main` and tag it `v2.0.0`.
 
-```powershell
-python -m pip install -e ".[camera-build]"
-```
+Recordings and shots store a `format_version` in their JSON file; 1.0 writes
+version 1. If 2.0 changes how files are saved, write `format_version` 2 and keep
+the version 1 reader so existing files still open. Version 1.0 rejects recordings
+with a newer format.
 
-Configure the paths required by your locally obtained SDK/binding. For example:
+## Launcher and camera components
+
+`Run F200 Studio.bat` does not use `.venv`. It creates a relocatable Python in
+`.runtime` with the versions pinned in `requirements-app.txt`, and reinstalls when
+that file changes. Keep those pins consistent with `pyproject.toml`.
+
+`src/f200_studio/_camera` contains the prebuilt librealsense library and
+`pyrealsense` binding, with their licenses. The binding only works with 64-bit
+Python 3.11. To use another build of the native library, set:
 
 ```powershell
 $env:PYRS_INCLUDES = "C:\path\to\librealsense\include\librealsense"
 $env:PYRS_LIBS = "C:\path\to\librealsense\build\Release"
 ```
 
-`PYRS_INCLUDES` must be the exact directory containing `rs.h`, not merely its
-parent `include` directory. `PYRS_LIBS` must point to the compatible native
-library directory. The app checks for `rs.h` under the repository's
-`native/librealsense/include/librealsense` by default. Camera drivers and the
-runtime used by other applications do not necessarily install these legacy
-development headers or the matching Python binding.
+`PYRS_INCLUDES` must directly contain `rs.h`, and `PYRS_LIBS` must contain the
+matching `realsense.dll`.
 
-Do not commit SDK binaries, camera drivers, or personal recordings to the
+`driver.py` finds, downloads, and verifies Intel's driver installer.
+
+Do not commit the Intel camera driver or personal recordings to the
 repository.

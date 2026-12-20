@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "realsense-f200-studio"
-version = "0.1.0"
+version = "1.0.0"
 description = "Desktop viewer and camera-free Python API for Intel RealSense F200 recordings"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -12,6 +12,8 @@ dependencies = [
     "numpy==1.26.4",
     "opencv-python==4.11.0.86",
     "Pillow==12.0.0",
+    "pycparser",
+    "six",
 ]
 
 [project.scripts]
@@ -30,6 +32,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+f200_studio = ["_camera/*", "_camera/pyrealsense/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -3,4 +3,4 @@
 from .api import Frame, Sequence
 
 __all__ = ["Frame", "Sequence"]
-__version__ = "0.1.0"
+__version__ = "1.0.0"

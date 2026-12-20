@@ -7,6 +7,8 @@ it. Recordings include the calibration needed to reconstruct XYZ during playback
 import json
 import math
 import os
+import threading
+import time
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
@@ -15,8 +17,9 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 import cv2
 from PIL import Image, ImageTk
 
-from .api import Frame
+from .api import Frame, Sequence
 from .camera import colorize_depth, configure_legacy_realsense
+from .driver import is_driver_installed, launch_installer, prepare_installer
 from .recording import RecordingWriter
 from .xyz import serialize_intrinsics, validate_intrinsics, xyz_lab_image
 
@@ -57,7 +60,8 @@ class F200App:
         self.recording = None
         self.player = None
         self.playback_frames = 0
-        self.playback_fps = 30
+        self.playback_times_ms = []
+        self.playback_clock_start = None
         self.playback_index = 0
         self.playback_paused = True
         self.playback_after_id = None
@@ -310,6 +314,11 @@ class F200App:
         self.settings_rows = ttk.Frame(settings, style="Panel.TFrame")
         self.settings_rows.pack(fill=tk.X)
 
+        self.driver_button = ttk.Button(
+            sidebar, text="Install camera driver", command=self.install_driver
+        )
+        self.driver_button.pack(fill=tk.X, padx=3, pady=(10, 0))
+
         ttk.Label(
             self.root, textvariable=self.status, style="Status.TLabel", anchor=tk.W
         ).pack(fill=tk.X)
@@ -366,25 +375,6 @@ class F200App:
 
     def _open_camera(self):
         """Initialize the SDK only when the user selects View or REC."""
-        default_include_dir = (
-            Path(__file__).resolve().parents[2]
-            / "native"
-            / "librealsense"
-            / "include"
-            / "librealsense"
-        )
-        include_dir = Path(
-            os.environ.get("PYRS_INCLUDES", str(default_include_dir))
-        )
-        if not (include_dir / "rs.h").is_file():
-            raise OSError(
-                "Missing librealsense header: {}. Set PYRS_INCLUDES to the "
-                "directory containing rs.h. The camera driver/runtime alone "
-                "does not provide this development header.".format(
-                    include_dir / "rs.h"
-                )
-            )
-
         configure_legacy_realsense()
         include_dir = Path(os.environ["PYRS_INCLUDES"])
         if not (include_dir / "rs.h").is_file():
@@ -397,7 +387,8 @@ class F200App:
 
         if pyrs_core.lrs is None or pyrs_core.rsutilwrapper is None:
             raise OSError(
-                "Could not load librealsense.dll or the rsutilwrapper extension."
+                "Could not load the bundled camera library. It requires 64-bit "
+                "Python 3.11; start the app with \"Run F200 Studio.bat\"."
             )
 
         self.pyrs = pyrs
@@ -537,8 +528,67 @@ class F200App:
             self.status.set("Could not set {}: {}".format(label, exc))
             self.option_controls[label].set(setting["value"])
 
+    def install_driver(self):
+        """Offer Intel's installer, preparing it without blocking the window."""
+        installed = is_driver_installed()
+        if not messagebox.askyesno(
+            "F200 camera driver",
+            "{}\n\nThis opens Intel's official installer. If there is no copy in the "
+            "drivers folder, it is first downloaded from Microsoft (42 MB). Windows "
+            "will ask for administrator permission.\n\nContinue?".format(
+                "The camera driver is already installed. Reinstall it?"
+                if installed
+                else "The camera driver is not installed on this computer."
+            ),
+            default=messagebox.NO if installed else messagebox.YES,
+            parent=self.root,
+        ):
+            return
+
+        state = {"percent": None, "setup": None, "error": None}
+
+        def prepare():
+            try:
+                state["setup"] = prepare_installer(
+                    lambda percent: state.update(percent=percent)
+                )
+            except OSError as exc:
+                state["error"] = exc
+
+        self.driver_button.configure(state=tk.DISABLED)
+        worker = threading.Thread(target=prepare, daemon=True)
+        worker.start()
+        self._wait_for_driver(worker, state)
+
+    def _wait_for_driver(self, worker, state):
+        if worker.is_alive():
+            self.status.set(
+                "Preparing the camera driver..."
+                if state["percent"] is None
+                else "Downloading the camera driver: {}%".format(state["percent"])
+            )
+            self.root.after(200, lambda: self._wait_for_driver(worker, state))
+            return
+        self.driver_button.configure(state=tk.NORMAL)
+        error = state["error"]
+        if error is None:
+            try:
+                launch_installer(state["setup"])
+            except OSError as exc:
+                error = exc
+        if error is not None:
+            self.status.set("The camera driver was not installed.")
+            messagebox.showerror("Camera driver", str(error), parent=self.root)
+            return
+        self.status.set(
+            "Finish Intel's installer, reconnect the camera, and then select View."
+        )
+
     def start_view(self):
         if self.mode == "live":
+            return
+        if not is_driver_installed():
+            self.install_driver()
             return
         if self.mode != "idle":
             self.stop()
@@ -554,7 +604,12 @@ class F200App:
             )
             return
         except self.pyrs.RealsenseError as exc:
-            messagebox.showerror("Could not start the F200", str(exc), parent=self.root)
+            messagebox.showerror(
+                "Could not start the F200",
+                "{}\n\nCheck that the camera is connected to a USB 3.0 port and that "
+                "no other program is using it.".format(exc),
+                parent=self.root,
+            )
             return
 
         self.mode = "live"
@@ -735,7 +790,8 @@ class F200App:
         self._stop_all(complete=True)
         self.player = player
         self.playback_frames = metadata["frames"]
-        self.playback_fps = float(metadata["fps"])
+        self.playback_times_ms = metadata["playback_times_ms"]
+        self.playback_clock_start = None
         self.playback_index = 0
         self.playback_paused = False
         self.depth_scale = float(metadata["depth_scale_m_per_unit"])
@@ -744,7 +800,10 @@ class F200App:
         self.recording_dir = Path(recording_dir)
         self.recording_files = metadata["files"]
         self.mode = "playback"
-        self.status.set("Playing {}.".format(self.recording_dir))
+        status = "Playing {}.".format(self.recording_dir)
+        if self.depth_intrinsics is None:
+            status += " XYZ is unavailable: the recording has no calibration."
+        self.status.set(status)
         self._update_controls()
         self._playback_frame()
 
@@ -777,6 +836,7 @@ class F200App:
         self.current_frames = frames
         self.depth_scale = shot.depth_scale_m_per_unit
         self.depth_intrinsics = shot.depth_intrinsics
+        self.recorded_camera_options = shot.metadata.get("camera_options", {})
         self.mode = "shot"
         self.frame_status.set("Shot: {}".format(Path(shot_dir).name))
         self.status.set("Loaded Shot from {}.".format(shot_dir))
@@ -793,11 +853,6 @@ class F200App:
         if metadata.get("format_version") != 1:
             raise ValueError("This recording format is not supported.")
         intrinsics = metadata.get("depth_intrinsics")
-        if not isinstance(intrinsics, dict):
-            raise ValueError(
-                "The recording does not include XYZ calibration. "
-                "Load a video recording created by this application."
-            )
         frames = metadata.get("frames")
         fps = metadata.get("fps")
         depth_scale = metadata.get("depth_scale_m_per_unit")
@@ -815,12 +870,16 @@ class F200App:
             for key in ("rgb", "infrared", "depth_preview", "depth_raw", "timestamps")
         ):
             raise ValueError("The recording file names are invalid.")
-        intrinsics = validate_intrinsics(intrinsics)
-        if (intrinsics["width"], intrinsics["height"]) != (
-            metadata.get("width"),
-            metadata.get("height"),
-        ):
-            raise ValueError("The calibration does not match the video resolution.")
+        # Older recordings have no calibration; only their XYZ view is unavailable.
+        if intrinsics is not None:
+            intrinsics = validate_intrinsics(intrinsics)
+            if (intrinsics["width"], intrinsics["height"]) != (
+                metadata.get("width"),
+                metadata.get("height"),
+            ):
+                raise ValueError(
+                    "The calibration does not match the video resolution."
+                )
         metadata["depth_intrinsics"] = intrinsics
 
         player = {}
@@ -846,17 +905,46 @@ class F200App:
             depth_dir = local_path(files["depth_raw"])
             if not depth_dir.is_dir():
                 raise OSError("The raw depth folder is missing.")
-            if not local_path(files["timestamps"]).is_file():
+            timestamps_path = local_path(files["timestamps"])
+            if not timestamps_path.is_file():
                 raise OSError("The recording is missing timestamps.csv.")
+            metadata["playback_times_ms"] = F200App._playback_times(
+                Sequence._read_timestamps(timestamps_path), frames, fps
+            )
         except (KeyError, OSError, ValueError, cv2.error):
             for capture in player.values():
                 capture.release()
             raise
         return player, metadata
 
+    @staticmethod
+    def _playback_times(timestamps, frames, fps):
+        """Return when to show each frame, using capture times when usable."""
+        times = [timestamps.get(index) for index in range(frames)]
+        if None in times or any(
+            later < earlier for earlier, later in zip(times, times[1:])
+        ):
+            return [index * 1000.0 / fps for index in range(frames)]
+        return times
+
+    def _next_frame_delay(self):
+        """Return the wait in ms that keeps playback at its captured speed."""
+        now_ms = time.perf_counter() * 1000.0
+        if self.playback_clock_start is None:
+            self.playback_clock_start = (
+                now_ms - self.playback_times_ms[self.playback_index]
+            )
+        due_ms = (
+            self.playback_clock_start
+            + self.playback_times_ms[self.playback_index + 1]
+        )
+        return max(1, round(due_ms - now_ms))
+
     def _read_video_frame(self, key, frame_index):
         capture = self.player[key]
-        capture.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
+        # Seeking is much slower than reading the next frame in order.
+        if round(capture.get(cv2.CAP_PROP_POS_FRAMES)) != frame_index:
+            capture.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
         success, frame = capture.read()
         if not success or frame is None:
             raise OSError(
@@ -889,9 +977,6 @@ class F200App:
                 "IR": cv2.cvtColor(infrared_bgr, cv2.COLOR_BGR2GRAY),
                 "DepthRaw": depth,
                 "Depth": depth_preview,
-                "XYZ": xyz_lab_image(
-                    depth, self.depth_scale, self.depth_intrinsics
-                ),
             }
             if first_image:
                 self._update_controls()
@@ -906,8 +991,9 @@ class F200App:
             return
 
         if not self.playback_paused and self.playback_index < self.playback_frames - 1:
-            delay = max(1, round(1000 / self.playback_fps))
-            self.playback_after_id = self.root.after(delay, self._advance_playback)
+            self.playback_after_id = self.root.after(
+                self._next_frame_delay(), self._advance_playback
+            )
         elif self.playback_index >= self.playback_frames - 1:
             self.playback_paused = True
             self._update_controls()
@@ -916,6 +1002,18 @@ class F200App:
         self.playback_after_id = None
         if self.mode == "playback" and not self.playback_paused:
             self.playback_index += 1
+            elapsed_ms = time.perf_counter() * 1000.0 - self.playback_clock_start
+            late_ms = elapsed_ms - self.playback_times_ms[self.playback_index]
+            if late_ms > 250:
+                # After a stall, such as an open dialog, continue from here.
+                self.playback_clock_start += late_ms
+            else:
+                # Skip overdue frames so slow computers keep the captured speed.
+                while (
+                    self.playback_index < self.playback_frames - 1
+                    and self.playback_times_ms[self.playback_index + 1] <= elapsed_ms
+                ):
+                    self.playback_index += 1
             self._playback_frame()
 
     def _toggle_playback(self):
@@ -925,7 +1023,9 @@ class F200App:
             if self.playback_index >= self.playback_frames - 1:
                 self.playback_index = 0
             self.playback_paused = False
+            self.playback_clock_start = None
             self._playback_frame()
+            self._update_controls()
         else:
             self.playback_paused = True
             if self.playback_after_id is not None:
@@ -967,7 +1067,7 @@ class F200App:
             self.image_canvas.itemconfigure(self._canvas_image, image="")
             self.image_canvas.itemconfigure(
                 self._canvas_message,
-                text="{} is not available in this Shot.".format(key),
+                text="{} is not available for this image.".format(key),
             )
             self.image_canvas.coords(
                 self._canvas_message, canvas_width / 2, canvas_height / 2
@@ -1110,21 +1210,19 @@ class F200App:
                 raise ValueError("Raw depth must be a single-channel uint16 image.")
 
             xyz = frames.get("XYZ")
-            if xyz is None:
+            if xyz is None and self.depth_intrinsics is not None:
                 xyz = xyz_lab_image(depth, self.depth_scale, self.depth_intrinsics)
                 frames["XYZ"] = xyz
 
             destination = RecordingWriter._create_output_dir(
                 Path(parent_dir), folder_name
             )
-            images = (
-                ("rgb.png", rgb),
-                ("ir.png", infrared),
-                ("xyz.png", xyz),
-                ("depth.png", depth),
-            )
-            for filename, image in images:
-                path = destination / filename
+            images = {"rgb": rgb, "ir": infrared, "depth": depth}
+            if xyz is not None:
+                images["xyz"] = xyz
+            files = {key: "{}.png".format(key) for key in images}
+            for key, image in images.items():
+                path = destination / files[key]
                 if not cv2.imwrite(str(path), image):
                     raise OSError("OpenCV could not save {}".format(path))
 
@@ -1143,12 +1241,7 @@ class F200App:
                 "frame_index": (
                     self.playback_index if self.mode == "playback" else None
                 ),
-                "files": {
-                    "rgb": "rgb.png",
-                    "ir": "ir.png",
-                    "xyz": "xyz.png",
-                    "depth": "depth.png",
-                },
+                "files": files,
             }
             (destination / "metadata.json").write_text(
                 json.dumps(metadata, indent=2, ensure_ascii=True) + "\n",
@@ -1163,7 +1256,7 @@ class F200App:
         self.status.set("Shot saved to {}.".format(destination))
 
     def option_values_as_json(self):
-        if self.mode == "playback":
+        if self.mode in ("playback", "shot"):
             return self.recorded_camera_options
         return {
             label: setting["value"]

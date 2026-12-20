@@ -8,6 +8,7 @@ from typing import Iterator
 import cv2
 import numpy as np
 
+from .camera import colorize_depth
 from .xyz import validate_intrinsics, xyz_lab_image
 
 
@@ -198,13 +199,7 @@ class Frame:
         scale = self.depth_scale_m_per_unit
         if depth is None or scale is None:
             return None
-        depth_mm = depth.astype(np.float32) * scale * 1000.0
-        depth_8bit = np.clip(depth_mm * (255.0 / 4000.0), 0, 255).astype(
-            np.uint8
-        )
-        preview = cv2.applyColorMap(depth_8bit, cv2.COLORMAP_JET)
-        preview[depth == 0] = 0
-        return preview
+        return colorize_depth(depth, scale)
 
     def get_depth_data(self) -> np.ndarray | None:
         """Return original uint16 depth values in camera units, or ``None``.

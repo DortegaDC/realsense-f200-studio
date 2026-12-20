@@ -2,14 +2,12 @@
 
 ## Running the application without a camera
 
-Install Python 3.11 or 3.12 (64-bit) from python.org and make sure its
-installer includes **Tcl/Tk**. For the simplest launch, double-click
-`Run F200 Studio.bat` in the project folder. On first run it creates a local
-virtual environment and installs the app dependencies; subsequent runs open
-the app directly without a console window. The first run normally needs an
-internet connection to download dependencies.
+Double-click `Run F200 Studio.bat` in the project folder. Python does not need to
+be installed. The first launch needs an internet connection to download the app's
+components into `.runtime`; later launches work offline. The folder can be moved,
+or copied complete to another computer.
 
-You can also install and launch manually:
+You can also install and launch manually with your own Python 3.11:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -25,23 +23,26 @@ without hardware.
 
 ## Camera support
 
-Live view and recording require all of the following:
+Live view and recording require:
 
 - An Intel RealSense F200 connected to a USB 3.0 port.
-- A Windows driver that supports the F200.
-- The legacy Intel RealSense SDK and a compatible `pyrealsense` binding.
-- The native SDK headers and libraries configured for that binding.
+- Intel's camera driver (Depth Camera Manager 1.4.27.52404).
 
-The F200/SDK generation is discontinued. Its driver and binding are not
-installed by `pip install -e .`, and current RealSense SDK packages do not
-necessarily support the F200. The application remains useful for loading
-recordings if any of these camera components are absent.
+Everything else is included. If the driver is missing, **View** offers to install
+it; you can also select **Install camera driver** at the bottom of the left panel.
+The app gets the installer as follows:
 
-When the old binding is available, the app looks for the native SDK under
-`native/librealsense` in the project root, or uses the `PYRS_INCLUDES` and
-`PYRS_LIBS` environment variables when set. Refer to the
-[developer guide](DEVELOPER_GUIDE.md#optional-legacy-camera-stack) for optional
-build details.
+1. It uses the copy in the `drivers` folder, if there is one.
+2. Otherwise, it downloads the driver from Microsoft's update servers, verifies
+   it, and keeps it in `drivers`.
+
+It then opens Intel's installer, which needs administrator permission. When it
+finishes, reconnect the camera and select **View**.
+
+**Keep a copy of the `drivers` folder.** The F200 is discontinued, so the download
+could disappear. With `f200_driver_1.4.27.52404.cab` in that folder, the driver can
+be installed without internet. The folder is excluded from Git because Intel's
+license does not allow the driver to be republished.
 
 ## Controls
 
@@ -70,12 +71,12 @@ build details.
 
 Camera configuration controls apply to live viewing, not saved playback.
 
-## Troubleshooting live camera support
+## Troubleshooting
 
-If **View** reports that `rs.h` is missing, the application has not yet reached
-the camera/device check. The F200 may work in other programs while this
-application lacks the legacy librealsense development header or is looking in
-the wrong folder. Set `PYRS_INCLUDES` to the directory that directly contains
-`rs.h`, and `PYRS_LIBS` to the directory containing the matching native
-libraries, then launch the app from that environment. A driver/runtime alone
-is not sufficient for this legacy Python binding.
+- **The first launch fails:** check the internet connection and run the file again.
+  If you downloaded a ZIP, extract it completely first.
+- **Windows shows a security warning:** this can appear for files downloaded from
+  the internet. Select **More info > Run anyway** if you trust the source.
+- **View cannot start the camera:** use a USB 3.0 port, reconnect the camera, and
+  close other programs that use it.
+- **To repair the app:** close it, delete the `.runtime` folder, and launch again.

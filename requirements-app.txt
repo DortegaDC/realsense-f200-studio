@@ -1,0 +1,7 @@
+# Exact versions installed by "Run F200 Studio.bat".
+numpy==1.26.4
+opencv-python==4.11.0.86
+Pillow==12.0.0
+pycparser==3.0
+six==1.17.0
+msvc-runtime==14.44.35112

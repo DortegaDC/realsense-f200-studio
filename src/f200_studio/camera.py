@@ -37,14 +37,15 @@ def colorize_depth(depth, depth_scale, max_distance_mm=None):
 
 
 def configure_legacy_realsense():
-    """Locate the legacy native build and adapt its parser for Windows."""
-    project_dir = Path(__file__).resolve().parents[2]
-    native_dir = project_dir / "native" / "librealsense"
-    include_dir = native_dir / "include" / "librealsense"
-    library_dir = native_dir / "build" / "Release"
+    """Select the bundled camera files and adapt their parser for Windows.
 
-    os.environ.setdefault("PYRS_INCLUDES", str(include_dir))
-    os.environ.setdefault("PYRS_LIBS", str(library_dir))
+    PYRS_INCLUDES and PYRS_LIBS can still point to another SDK build.
+    """
+    bundled_dir = Path(__file__).resolve().parent / "_camera"
+    os.environ.setdefault("PYRS_INCLUDES", str(bundled_dir))
+    os.environ.setdefault("PYRS_LIBS", str(bundled_dir))
+    if str(bundled_dir) not in sys.path:
+        sys.path.insert(0, str(bundled_dir))
 
     if sys.platform == "win32":
         import pycparser

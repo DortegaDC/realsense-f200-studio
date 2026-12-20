@@ -77,7 +77,7 @@ class MenuBar(tk.Frame):
         recent = [path for path in app.preferences.recent if Path(path).exists()]
         for path in recent:
             self._recent.add_command(
-                label=Path(path).name, command=lambda path=path: app.open_path(path)
+                label=path, command=lambda path=path: app.open_path(path)
             )
         if not recent:
             self._recent.add_command(label=tr("(None)"), state=tk.DISABLED)

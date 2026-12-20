@@ -73,7 +73,7 @@ guide uses the English names.
 
 Select **File > Open** (Ctrl+O). The app detects whether the file is a recording or
 a shot. This does not need the camera or its driver. **Open recent** lists the last
-files used.
+files used, with their folders.
 
 For a recording, use the buttons or drag the timeline. The left panel shows the
 camera settings that were used, and the bar at the bottom of the window shows

@@ -6,7 +6,6 @@ import numpy as np
 
 from .contours import DARK_COLOR, LIGHT_COLOR, contour_segments, smooth_depth
 from .depth_view import DepthView
-from .xyz import pixel_rays
 
 PLAIN, IMAGE, INFRARED = "plain", "image", "infrared"
 DISTANCE, XYZ = "distance", "xyz"
@@ -14,15 +13,6 @@ DISTANCE, XYZ = "distance", "xyz"
 PLAIN_COLOR = (214, 208, 200)  # BGR
 NO_IMAGE_COLOR = (90, 90, 90)  # Points that the color camera does not see.
 LIGHT = np.array([-0.55, -0.65, -0.6], np.float32)  # From above, beside the camera.
-
-
-def typical_intrinsics(width, height):
-    """Return an approximate F200 calibration for files that do not include it."""
-    focal = 475.0 * width / 640.0
-    return {
-        "width": width, "height": height, "ppx": width / 2, "ppy": height / 2,
-        "fx": focal, "fy": focal, "model": 0, "coeffs": [0.0] * 5,
-    }
 
 
 @dataclass(frozen=True)
@@ -82,8 +72,7 @@ def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
         raise ValueError("This frame cannot be shown in 3D with those colors.")
     view = view or DepthView()
     scale = frame.depth_scale_m_per_unit
-    intrinsics = frame.depth_intrinsics or typical_intrinsics(frame.width, frame.height)
-    ray_x, ray_y = (ray[::step, ::step] for ray in pixel_rays(intrinsics))
+    ray_x, ray_y = (ray[::step, ::step] for ray in frame.depth_rays)
     depth = frame.get_depth_data()[::step, ::step]
 
     shown = depth > 0
@@ -103,7 +92,7 @@ def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
     elif coloring == XYZ:
         colors = frame.get_xyz()[::step, ::step][rows, columns]
     else:
-        colors = view.colorize(depth, scale, contours=False)[rows, columns]
+        colors = view.colorize(depth, scale)[rows, columns]
 
     # The distance coloring already shows in gray what is outside.
     if outside is not None and not view.hide_outside and coloring != DISTANCE:
@@ -124,10 +113,8 @@ def create_point_cloud(frame, coloring=PLAIN, view=None, step=1):
 
 def _contours(depth, scale, ray_x, ray_y, view, coloring):
     """Return the lines in space, only at the distances that are shown."""
-    segments = contour_segments(
-        depth, scale, view.contour_step_mm, view.contour_at_mm
-    )
-    z = np.repeat(segments.distance_mm[:, None], 2, axis=1)
+    segments = contour_segments(depth, scale, view.contour_planes, ray_x, ray_y)
+    z = segments.depth_mm
     ends = np.stack(
         [segments.interpolate(ray_x) * z, segments.interpolate(ray_y) * z, z], axis=-1
     ).astype(np.float32)

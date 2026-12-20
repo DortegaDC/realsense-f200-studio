@@ -78,6 +78,11 @@ image = frame.get_depth(view)  # OpenCV image (BGR)
 `frame.draw_contours("rgb", view)` draws those lines over the color image, and `"ir"`
 over the infrared one.
 
+The lines are counted forward from the camera. `view.contour_tilt_deg` and
+`view.contour_turn_deg` (from -90 to 90) change that direction, around the point in front
+of the camera at `view.contour_pivot_mm`. For a camera that looks 35 degrees below the
+horizontal, a tilt of 55 gives heights over the floor.
+
 The modes are `"auto"`, `"window"`, and `"fixed"` (200 to 1200 mm). With
 `hide_outside=True`, the other distances are black instead of gray.
 

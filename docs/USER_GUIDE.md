@@ -159,12 +159,18 @@ on, and work live and with recordings and shots, until you clear them:
 **Contour lines**, beside them, joins the points at the same distance, like on a map.
 They can be shown over any image. **Position** is the distance of the main line, in
 magenta, and **Separation** the distance between one line and the next. Where the
-depth jumps, such as at the edge of an object, there are no lines. They use the
-distance forward from the camera.
+depth jumps, such as at the edge of an object, there are no lines.
+
+With **Tilt** and **Rotation** at 0°, the distance is counted forward from the camera.
+Change them to count it in another direction. For example, if the camera looks down at
+a table, tilt the lines until none crosses the empty table: then each line joins points
+at the same height over it. The main line turns around the point in front of the camera
+where it was. Files from version 1.0 do not include the calibration, so their angles are
+approximate.
 
 To change a number, such as **Position** or the **Distance** of the window, drag up or
 down over it, or click it, type the exact value, and press Enter (Esc cancels). The
-wheel and the up and down arrows change it 1 mm. Hold Shift for changes 10 times
+wheel and the up and down arrows change it by 1. Hold Shift for changes 10 times
 larger.
 
 The measured distance is the straight line from the depth camera to the point. Each measurement

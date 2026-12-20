@@ -10,7 +10,7 @@ from f200_studio import Frame, Sequence, __version__, i18n, open_file
 from f200_studio.camera_settings import CAMERA_SETTINGS
 from f200_studio.preferences import Preferences
 from f200_studio.recording import RecordingWriter
-from f200_studio.ui.number_field import NumberField, parse_millimeters
+from f200_studio.ui.number_field import NumberField, parse_number
 from f200_studio.ui.save_dialog import can_write, name_error
 
 
@@ -139,10 +139,11 @@ def create_window(tk):
 
 
 def test_typed_distances():
-    assert parse_millimeters("500 mm") == parse_millimeters(" 500MM") == 500
-    assert parse_millimeters("12,5") == parse_millimeters("12.5mm") == 12.5
+    assert parse_number("500 mm", "mm") == parse_number(" 500MM", "mm") == 500
+    assert parse_number("12,5", "mm") == parse_number("12.5mm", "mm") == 12.5
+    assert parse_number("-30\u00b0", "\u00b0") == parse_number("-30", "\u00b0") == -30
     for text in ("", "mm", "near", "nan", "inf"):
-        assert parse_millimeters(text) is None
+        assert parse_number(text, "mm") is None
 
 
 def test_number_field_is_dragged_or_typed():

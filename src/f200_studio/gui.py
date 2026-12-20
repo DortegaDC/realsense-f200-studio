@@ -394,7 +394,11 @@ class F200App:
         self._uses_color_camera = uses_color_camera
         in_colors = key == "Depth" or coloring == "distance"
         self.view.set_scale(
-            self.depth_view.range if measurable and in_colors else None
+            self.depth_view.range_of(
+                frame.get_depth_data(), frame.depth_scale_m_per_unit
+            )
+            if measurable and in_colors
+            else None
         )
 
     def _show_cloud(self):

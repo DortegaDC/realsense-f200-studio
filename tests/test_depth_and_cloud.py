@@ -75,7 +75,7 @@ def test_fixed_scale_keeps_the_color_of_each_distance():
 def test_contours_follow_the_distance():
     ramp = depth_of(np.tile(np.linspace(400, 500, 640), (480, 1)))
     view = DepthView("window", 450, 100, contours=True)
-    assert view.range.contour_step_mm == 10
+    assert view.range_of(ramp, SCALE).contour_step_mm == 10
     plain = DepthView("window", 450, 100).colorize(ramp, SCALE)
     lines = (view.colorize(ramp, SCALE) != plain).any(axis=2)
     assert 8 <= np.count_nonzero(lines[240]) <= 11
@@ -83,7 +83,7 @@ def test_contours_follow_the_distance():
 
 def test_image_without_depth_is_black():
     empty = np.zeros((4, 4), np.uint16)
-    for mode in ("window", "fixed"):
+    for mode in ("auto", "window", "fixed"):
         view = DepthView(mode, contours=True)
         assert not view.colorize(empty, SCALE).any()
 

@@ -110,8 +110,9 @@ distances receive the colors:
 
 | Option | Use |
 | --- | --- |
-| **Fixed scale** | Compare images: each distance from 200 to 1200 mm always has the same color |
+| **Automatic** | See the whole scene. The colors adapt to each image, so the same distance can change color |
 | **Window** | See small differences around one distance. Click an object or move **Distance**, and reduce **Depth** to see more detail |
+| **Fixed scale** | Compare images: each distance from 200 to 1200 mm always has the same color |
 
 - **Contour lines** joins the points at the same distance, like on a map.
 - **Hide the rest** removes what is outside the window or the fixed scale. Otherwise,

@@ -73,9 +73,8 @@ view = DepthView("window", center_mm=450, width_mm=40, contours=True)
 image = frame.get_depth(view)  # OpenCV image (BGR)
 ```
 
-The modes are `"window"` and `"fixed"` (200 to 1200 mm, the initial one). With
-`hide_outside=True`, the other distances are black instead of gray. Without a view,
-`get_depth()` adapts the colors to the distances of each image.
+The modes are `"auto"`, `"window"`, and `"fixed"` (200 to 1200 mm). With
+`hide_outside=True`, the other distances are black instead of gray.
 
 ## Get the point cloud
 
